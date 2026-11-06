@@ -11,8 +11,9 @@ export function authorize({ roles = [], permissions = [] } = {}) {
 
     const roleAllowed = roles.length === 0 || roles.includes(user.role);
     const grantedPermissions = new Set(user.permissions || []);
+    const hasWildcardPermission = grantedPermissions.has('*');
     const permissionsAllowed = permissions.every((permission) =>
-      grantedPermissions.has(permission),
+      hasWildcardPermission || grantedPermissions.has(permission),
     );
     if (!roleAllowed || !permissionsAllowed) {
       return response.status(403).json({

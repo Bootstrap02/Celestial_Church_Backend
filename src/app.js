@@ -8,7 +8,11 @@ import { env } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { requestId } from './middleware/request-id.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import authRoutes from './routes/auth.routes.js';
 import healthRoutes from './routes/health.routes.js';
+import personRoutes from './routes/person.routes.js';
+import shepherdRoutes from './routes/shepherd.routes.js';
+import userAccountRoutes from './routes/user-account.routes.js';
 
 const app = express();
 const logger = createLogger();
@@ -43,6 +47,10 @@ app.get('/', (_request, response) => {
     data: { application: env.APP_NAME },
   });
 });
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/people', personRoutes);
+app.use('/api/v1/shepherds', shepherdRoutes);
+app.use('/api/v1/users', userAccountRoutes);
 app.use('/api/v1/health', healthRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);

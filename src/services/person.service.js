@@ -1,0 +1,151 @@
+import { mongoose } from '../config/database.js';
+import { Person } from '../models/person.model.js';
+
+function ensureDatabaseReady() {
+  if (mongoose.connection.readyState !== 1) {
+    const error = new Error(
+      'Database access is unavailable. Configure MongoDB to manage people records.',
+    );
+    error.code = 'DATABASE_UNAVAILABLE';
+    error.status = 503;
+    throw error;
+  }
+}
+
+function serializePerson(person) {
+  return {
+    id: String(person._id),
+    firstName: person.firstName,
+    lastName: person.lastName,
+    middleName: person.middleName || '',
+    fullName: person.fullName || `${person.firstName || ''} ${person.lastName || ''}`.trim(),
+    email: person.email || '',
+    phone: person.phone || '',
+    gender: person.gender || 'prefer-not-to-say',
+    dateOfBirth: person.dateOfBirth ? new Date(person.dateOfBirth).toISOString() : null,
+    status: person.status || 'active',
+    createdAt: person.createdAt ? new Date(person.createdAt).toISOString() : null,
+    updatedAt: person.updatedAt ? new Date(person.updatedAt).toISOString() : null,
+  };
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export async function listPeople({ q = '', status, limit = 50, page = 1 } = {}) {
+  ensureDatabaseReady();
+
+  const normalizedPage = Math.max(1, Number(page) || 1);
+  const normalizedLimit = Math.min(Math.max(1, Number(limit) || 50), 200);
+
+  const filter = {};
+  if (status) filter.status = status;
+  if (q) {
+    const query = escapeRegex(String(q).slice(0, 100));
+    filter.$or = [
+      { firstName: { $regex: query, $options: 'i' } },
+      { middleName: { $regex: query, $options: 'i' } },
+      { lastName: { $regex: query, $options: 'i' } },
+      { email: { $regex: query, $options: 'i' } },
+      { phone: { $regex: query, $options: 'i' } },
+    ];
+  }
+
+  const total = await Person.countDocuments(filter);
+  const results = await Person.find(filter)
+    .sort({ createdAt: -1 })
+    .skip((normalizedPage - 1) * normalizedLimit)
+    .limit(normalizedLimit);
+
+  return {
+    items: results.map(serializePerson),
+    pagination: {
+      page: normalizedPage,
+      limit: normalizedLimit,
+      total,
+      pages: Math.max(1, Math.ceil(total / normalizedLimit)),
+    },
+  };
+}
+
+export async function getPersonById(personId) {
+  ensureDatabaseReady();
+  const person = await Person.findById(personId);
+  if (!person) {
+    const error = new Error('Person record not found.');
+    error.code = 'PERSON_NOT_FOUND';
+    error.status = 404;
+    throw error;
+  }
+  return serializePerson(person);
+}
+
+export async function createPerson(input = {}) {
+  ensureDatabaseReady();
+
+  const firstName = String(input.firstName ?? '').trim();
+  const lastName = String(input.lastName ?? '').trim();
+
+  if (!firstName || !lastName) {
+    const error = new Error('First name and last name are required.');
+    error.code = 'VALIDATION_ERROR';
+    error.status = 400;
+    throw error;
+  }
+
+  const person = await Person.create({
+    firstName,
+    lastName,
+    middleName: String(input.middleName ?? '').trim(),
+    email: String(input.email ?? '')
+      .trim()
+      .toLowerCase(),
+    phone: String(input.phone ?? '').trim(),
+    gender: input.gender ?? 'prefer-not-to-say',
+    dateOfBirth: input.dateOfBirth ?? null,
+    status: input.status ?? 'active',
+  });
+
+  return serializePerson(person);
+}
+
+export async function updatePerson(personId, updates = {}) {
+  ensureDatabaseReady();
+
+  const person = await Person.findById(personId);
+  if (!person) {
+    const error = new Error('Person record not found.');
+    error.code = 'PERSON_NOT_FOUND';
+    error.status = 404;
+    throw error;
+  }
+
+  if (updates.firstName !== undefined) person.firstName = String(updates.firstName).trim();
+  if (updates.lastName !== undefined) person.lastName = String(updates.lastName).trim();
+  if (updates.middleName !== undefined) person.middleName = String(updates.middleName).trim();
+  if (updates.email !== undefined) person.email = String(updates.email).trim().toLowerCase();
+  if (updates.phone !== undefined) person.phone = String(updates.phone).trim();
+  if (updates.gender !== undefined) person.gender = updates.gender;
+  if (updates.dateOfBirth !== undefined)
+    person.dateOfBirth = updates.dateOfBirth ? new Date(updates.dateOfBirth) : null;
+  if (updates.status !== undefined) person.status = updates.status;
+
+  await person.save();
+  return serializePerson(person);
+}
+
+export async function archivePerson(personId) {
+  ensureDatabaseReady();
+  const person = await Person.findById(personId);
+  if (!person) {
+    const error = new Error('Person record not found.');
+    error.code = 'PERSON_NOT_FOUND';
+    error.status = 404;
+    throw error;
+  }
+
+  person.status = 'archived';
+  await person.save();
+  return serializePerson(person);
+}

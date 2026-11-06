@@ -8,7 +8,7 @@ export function validateRequest(schema, property = 'body') {
       error.details = result.error.issues.map(({ path, message }) => ({ path, message }));
       return next(error);
     }
-    request[property] = result.data;
+    request[property === 'query' ? 'validatedQuery' : property] = result.data;
     return next();
   };
 }
