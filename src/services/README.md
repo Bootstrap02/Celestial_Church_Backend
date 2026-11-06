@@ -1,0 +1,1 @@
+Place business operations here. Controllers should remain HTTP-focused and delegate domain logic to services. Integration services should be accessed through provider boundaries, never directly from routes.

@@ -1,0 +1,1 @@
+Mongoose models will be added per domain. Keep Shepherd/person records separate from platform user accounts. Financial ledger and audit records must be append-only; corrections should be new attributed records rather than silent mutation or deletion.
