@@ -1,6 +1,7 @@
 export function validateRequest(schema, property = 'body') {
   return (request, _response, next) => {
-    const result = schema.safeParse(request[property]);
+    const input = request[property] ?? (property === 'body' ? {} : undefined);
+    const result = schema.safeParse(input);
     if (!result.success) {
       const error = new Error('Request validation failed.');
       error.status = 400;

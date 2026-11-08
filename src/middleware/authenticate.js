@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { mongoose } from '../config/database.js';
 import { UserAccount } from '../models/user-account.model.js';
+import { permissionsForRoles, rolesOf } from '../services/role-permissions.js';
 
 export async function authenticate(request, response, next) {
   const authorizationHeader = request.headers.authorization;
@@ -46,10 +47,17 @@ export async function authenticate(request, response, next) {
       });
     }
 
+    // Role and permissions always come from the database record and the current role matrix,
+    // never from the token, so a demotion or deactivation takes effect immediately.
+    const roles = rolesOf(account);
     request.user = {
-      ...payload,
-      role: account.role,
-      permissions: account.permissions || [],
+      sub: String(account._id),
+      id: String(account._id),
+      personId: account.person ? String(account.person) : null,
+      email: account.email,
+      role: roles[0],
+      roles,
+      permissions: permissionsForRoles(roles),
     };
     return next();
   } catch (error) {

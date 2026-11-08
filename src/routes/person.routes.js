@@ -27,21 +27,17 @@ router.get(
 );
 router.post(
   '/',
-  authorize({ roles: ['central-admin'], permissions: ['person:write'] }),
+  authorize({ permissions: ['person:write'] }),
   validateRequest(personSchema),
   createPersonController,
 );
 router.get('/:id', authorize({ permissions: ['person:read'] }), getPersonController);
 router.patch(
   '/:id',
-  authorize({ roles: ['central-admin'], permissions: ['person:write'] }),
+  authorize({ permissions: ['person:update'] }),
   validateRequest(personUpdateSchema),
   updatePersonController,
 );
-router.delete(
-  '/:id',
-  authorize({ roles: ['central-admin'], permissions: ['person:write'] }),
-  archivePersonController,
-);
+router.delete('/:id', authorize({ permissions: ['person:update'] }), archivePersonController);
 
 export default router;

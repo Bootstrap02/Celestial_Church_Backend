@@ -27,20 +27,20 @@ router.get(
 );
 router.post(
   '/',
-  authorize({ roles: ['central-admin'], permissions: ['shepherd:write'] }),
+  authorize({ permissions: ['shepherd:write'] }),
   validateRequest(shepherdSchema),
   createShepherdController,
 );
 router.get('/:id', authorize({ permissions: ['shepherd:read'] }), getShepherdController);
 router.patch(
   '/:id',
-  authorize({ roles: ['central-admin'], permissions: ['shepherd:write'] }),
+  authorize({ permissions: ['shepherd:update'] }),
   validateRequest(shepherdUpdateSchema),
   updateShepherdController,
 );
 router.delete(
   '/:id',
-  authorize({ roles: ['central-admin'], permissions: ['shepherd:write'] }),
+  authorize({ permissions: ['shepherd:update'] }),
   deactivateShepherdController,
 );
 

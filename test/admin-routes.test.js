@@ -94,4 +94,40 @@ describe('admin route security and validation', () => {
       expect.arrayContaining([expect.objectContaining({ path: ['email'] })]),
     );
   });
+
+  it.each([
+    ['parish-priest'],
+    ['archdiocese'],
+    ['superintendent'],
+    ['general-superintendent'],
+    ['regional-head'],
+    ['financial-admin'],
+    ['accountant-general'],
+  ])('keeps administrative records closed to %s', async (role) => {
+    userFindByIdMock.mockResolvedValue({
+      _id: 'account-1',
+      role,
+      permissions: [],
+      status: 'active',
+    });
+    const auth = { Authorization: `Bearer ${tokenFor(role)}` };
+
+    await request(app).get('/api/v1/people').set(auth).expect(403);
+    await request(app).get('/api/v1/shepherds').set(auth).expect(403);
+    await request(app).get('/api/v1/users').set(auth).expect(403);
+  });
+
+  it('ignores permissions written into the stored account and uses the role matrix', async () => {
+    userFindByIdMock.mockResolvedValue({
+      _id: 'account-1',
+      role: 'parish-priest',
+      permissions: ['*'],
+      status: 'active',
+    });
+
+    await request(app)
+      .get('/api/v1/users')
+      .set('Authorization', `Bearer ${tokenFor('parish-priest', ['*'])}`)
+      .expect(403);
+  });
 });

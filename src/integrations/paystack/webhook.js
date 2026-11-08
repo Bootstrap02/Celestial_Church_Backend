@@ -1,24 +1,15 @@
-import { timingSafeEqual } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { simulatePaymentEvent } from './mock-provider.js';
+import { verifySignature } from './events.js';
 
+/** Paystack signs webhooks with the secret key (a separate webhook secret may override it). */
 export function verifyWebhookSignature(rawBody, signature) {
-  if (!env.PAYSTACK_WEBHOOK_SECRET || !signature) return false;
-  const expected = Buffer.from(createHmacSignature(rawBody, env.PAYSTACK_WEBHOOK_SECRET), 'hex');
-  let received;
-  try {
-    received = Buffer.from(signature, 'hex');
-  } catch {
-    return false;
-  }
-  return expected.length === received.length && timingSafeEqual(expected, received);
+  return verifySignature(
+    rawBody,
+    signature,
+    env.PAYSTACK_WEBHOOK_SECRET || env.PAYSTACK_SECRET_KEY,
+  );
 }
-
-function createHmacSignature(rawBody, secret) {
-  return createHmac('sha512', secret).update(rawBody).digest('hex');
-}
-
-import { createHmac } from 'node:crypto';
 
 export function handleMockWebhook(outcome = 'success') {
   return simulatePaymentEvent(outcome);

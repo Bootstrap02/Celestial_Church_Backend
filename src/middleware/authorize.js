@@ -1,3 +1,9 @@
+import { hasPermission } from '../services/role-permissions.js';
+
+/**
+ * Route guard. Prefer `permissions` (granular); `roles` is available for the rare route that
+ * is genuinely tied to one role. Every listed permission is required.
+ */
 export function authorize({ roles = [], permissions = [] } = {}) {
   return (request, response, next) => {
     const user = request.user;
@@ -9,11 +15,10 @@ export function authorize({ roles = [], permissions = [] } = {}) {
       });
     }
 
-    const roleAllowed = roles.length === 0 || roles.includes(user.role);
-    const grantedPermissions = new Set(user.permissions || []);
-    const hasWildcardPermission = grantedPermissions.has('*');
+    const roleAllowed =
+      roles.length === 0 || (user.roles ?? [user.role]).some((role) => roles.includes(role));
     const permissionsAllowed = permissions.every((permission) =>
-      hasWildcardPermission || grantedPermissions.has(permission),
+      hasPermission(user.permissions, permission),
     );
     if (!roleAllowed || !permissionsAllowed) {
       return response.status(403).json({

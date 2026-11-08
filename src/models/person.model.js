@@ -45,6 +45,24 @@ const personSchema = new mongoose.Schema(
       enum: ['active', 'inactive', 'archived'],
       default: 'active',
     },
+    // Where earnings are paid. The full number is never loaded unless asked for (payouts only);
+    // everything else shows the last four digits.
+    bankAccount: {
+      type: new mongoose.Schema(
+        {
+          bankCode: { type: String, trim: true },
+          bankName: { type: String, trim: true, default: '' },
+          accountName: { type: String, trim: true },
+          accountNumber: { type: String, select: false },
+          last4: { type: String },
+          // Set once the Accountant General has checked the details before the first payout.
+          confirmedAt: { type: Date, default: null },
+          confirmedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'UserAccount', default: null },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
   },
   {
     timestamps: true,

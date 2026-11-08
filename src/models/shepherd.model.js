@@ -1,5 +1,15 @@
 import mongoose from 'mongoose';
 
+const SHEPHERD_APPOINTMENTS = [
+  'member',
+  'assistant',
+  'priest',
+  'archdiocese',
+  'superintendent',
+  'general-superintendent',
+  'regional-head',
+];
+
 const shepherdSchema = new mongoose.Schema(
   {
     person: {
@@ -19,7 +29,7 @@ const shepherdSchema = new mongoose.Schema(
     },
     appointment: {
       type: String,
-      enum: ['member', 'assistant', 'priest', 'superintendent', 'regional-head'],
+      enum: SHEPHERD_APPOINTMENTS,
       default: 'member',
     },
     currentParish: {
@@ -44,7 +54,7 @@ const shepherdSchema = new mongoose.Schema(
       {
         appointment: {
           type: String,
-          enum: ['member', 'assistant', 'priest', 'superintendent', 'regional-head'],
+          enum: SHEPHERD_APPOINTMENTS,
           required: true,
         },
         currentParish: { type: String, trim: true, default: '' },

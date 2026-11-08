@@ -1,0 +1,31 @@
+import mongoose from 'mongoose';
+import { UNIT_TYPES } from '../services/hierarchy.js';
+
+const organisationUnitSchema = new mongoose.Schema(
+  {
+    type: { type: String, enum: UNIT_TYPES, required: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 150 },
+    code: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      uppercase: true,
+      maxlength: 30,
+    },
+    // One level up. A parish has exactly one archdiocese; the top level has none.
+    parent: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'OrganisationUnit',
+      default: null,
+      index: true,
+    },
+    // Parishes only: the first month a payment is expected. Months from here with no payment are owed.
+    billingStartPeriod: { type: String, match: /^\d{4}-(0[1-9]|1[0-2])$/, default: null },
+    status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+  },
+  { timestamps: true, toJSON: { versionKey: false } },
+);
+
+export const OrganisationUnit =
+  mongoose.models.OrganisationUnit ?? mongoose.model('OrganisationUnit', organisationUnitSchema);

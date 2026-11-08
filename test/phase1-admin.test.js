@@ -16,6 +16,7 @@ const userCreate = vi.fn();
 const userCountDocuments = vi.fn();
 
 vi.mock('../src/config/database.js', () => ({ mongoose: { connection: { readyState: 1 } } }));
+vi.mock('../src/services/auth-event.service.js', () => ({ recordAuthEvent: vi.fn() }));
 vi.mock('../src/models/person.model.js', () => ({
   Person: {
     create: personCreate,
@@ -297,7 +298,8 @@ describe('Phase 1 administration (mocked model tests)', () => {
       { role: 'central-admin' },
     );
     expect(account.personId).toBe('person-4');
-    expect(account.permissions).toContain('person:read');
+    expect(account.permissions).toEqual(['self:read', 'payment:read', 'correction:request']);
+    expect(account.permissions).not.toContain('person:read');
     expect(account.permissions).not.toContain('person:write');
     expect(account.permissions).not.toContain('user:write');
     expect(userCreate).toHaveBeenCalledWith(
@@ -358,6 +360,59 @@ describe('Phase 1 administration (mocked model tests)', () => {
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', status: 400 });
   });
 
+  it('lets a user admin manage field officers but not admins, and nobody edit themselves', async () => {
+    personFindById.mockResolvedValue({ _id: 'person-8' });
+    userFindOne.mockResolvedValue(null);
+
+    await expect(
+      createUserAccountForPerson(
+        {
+          personId: 'person-8',
+          email: 'a@example.com',
+          password: 'StrongPass123',
+          role: 'super-admin',
+        },
+        { role: 'user-admin' },
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+    await expect(
+      createUserAccountForPerson(
+        {
+          personId: 'person-8',
+          email: 'a@example.com',
+          password: 'StrongPass123',
+          role: 'parish-priest',
+        },
+        { role: 'financial-admin' },
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+    const superAdmin = {
+      _id: 'user-9',
+      role: 'super-admin',
+      status: 'active',
+      permissions: [],
+      person: { _id: 'person-9' },
+      save: vi.fn().mockResolvedValue(true),
+    };
+    userFindById.mockReturnValue({ populate: vi.fn().mockResolvedValue(superAdmin) });
+    await expect(
+      updateUserAccountById('user-9', { status: 'inactive' }, { role: 'user-admin', id: 'user-1' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    expect(superAdmin.save).not.toHaveBeenCalled();
+
+    const ownAccount = { ...superAdmin, _id: 'user-1', role: 'user-admin' };
+    userFindById.mockReturnValue({ populate: vi.fn().mockResolvedValue(ownAccount) });
+    await expect(
+      updateUserAccountById(
+        'user-1',
+        { status: 'suspended' },
+        { role: 'highest-authority', id: 'user-1' },
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+  });
+
   it('deactivates accounts and clears refresh credentials', async () => {
     const account = {
       _id: 'user-6',
@@ -365,20 +420,20 @@ describe('Phase 1 administration (mocked model tests)', () => {
       role: 'parish-priest',
       permissions: ['person:read'],
       status: 'active',
-      refreshTokenHash: 'token-hash',
+      refreshSessions: [{ tokenHash: 'token-hash', expiresAt: new Date('2099-01-01') }],
       save: vi.fn().mockResolvedValue(true),
     };
     userFindById.mockResolvedValueOnce(account).mockReturnValueOnce({
       populate: vi.fn().mockResolvedValue({
         ...account,
         status: 'inactive',
-        refreshTokenHash: null,
+        refreshSessions: [],
         person: { _id: 'person-6' },
       }),
     });
-    const result = await deactivateUserAccount('user-6', { role: 'central-admin' });
+    const result = await deactivateUserAccount('user-6', { role: 'highest-authority' });
     expect(account.status).toBe('inactive');
-    expect(account.refreshTokenHash).toBeNull();
+    expect(account.refreshSessions).toEqual([]);
     expect(result.status).toBe('inactive');
   });
 
@@ -389,7 +444,7 @@ describe('Phase 1 administration (mocked model tests)', () => {
       role: 'parish-priest',
       permissions: ['person:read'],
       status: 'active',
-      refreshTokenHash: 'refresh-hash',
+      refreshSessions: [{ tokenHash: 'refresh-hash', expiresAt: new Date('2099-01-01') }],
       person: { _id: 'person-toggle' },
       save: vi.fn().mockResolvedValue(true),
     };
@@ -401,7 +456,7 @@ describe('Phase 1 administration (mocked model tests)', () => {
       { role: 'central-admin' },
     );
     expect(deactivated.status).toBe('inactive');
-    expect(account.refreshTokenHash).toBeNull();
+    expect(account.refreshSessions).toEqual([]);
 
     const activated = await updateUserAccountById(
       'user-toggle',
@@ -412,11 +467,13 @@ describe('Phase 1 administration (mocked model tests)', () => {
   });
 
   it('prevents inactive accounts from logging in', async () => {
+    const bcrypt = (await import('bcrypt')).default;
+    const realHash = await bcrypt.hash('StrongPass123', 4);
     userFindOne.mockResolvedValue({
       _id: 'user-7',
       email: 'inactive@example.com',
       status: 'inactive',
-      passwordHash: 'hash',
+      passwordHash: realHash,
       person: { firstName: 'Jane', lastName: 'Doe' },
       role: 'parish-priest',
       permissions: ['person:read'],
@@ -424,7 +481,7 @@ describe('Phase 1 administration (mocked model tests)', () => {
         _id: 'user-7',
         email: 'inactive@example.com',
         status: 'inactive',
-        passwordHash: 'hash',
+        passwordHash: realHash,
         person: { firstName: 'Jane', lastName: 'Doe' },
         role: 'parish-priest',
         permissions: ['person:read'],

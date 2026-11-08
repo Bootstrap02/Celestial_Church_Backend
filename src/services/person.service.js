@@ -1,5 +1,6 @@
 import { mongoose } from '../config/database.js';
 import { Person } from '../models/person.model.js';
+import { validateBankAccount } from './bank-account.js';
 
 function ensureDatabaseReady() {
   if (mongoose.connection.readyState !== 1) {
@@ -24,9 +25,24 @@ function serializePerson(person) {
     gender: person.gender || 'prefer-not-to-say',
     dateOfBirth: person.dateOfBirth ? new Date(person.dateOfBirth).toISOString() : null,
     status: person.status || 'active',
+    bankAccount: person.bankAccount?.last4
+      ? {
+          bankCode: person.bankAccount.bankCode,
+          bankName: person.bankAccount.bankName || '',
+          accountName: person.bankAccount.accountName,
+          accountNumberMasked: `******${person.bankAccount.last4}`,
+          confirmed: Boolean(person.bankAccount.confirmedAt),
+        }
+      : null,
     createdAt: person.createdAt ? new Date(person.createdAt).toISOString() : null,
     updatedAt: person.updatedAt ? new Date(person.updatedAt).toISOString() : null,
   };
+}
+
+/** Validated bank details ready to store. The full number goes in once; only the last four are shown. */
+function toStoredBankAccount(input) {
+  const clean = validateBankAccount(input);
+  return { ...clean, last4: clean.accountNumber.slice(-4), confirmedAt: null };
 }
 
 function escapeRegex(value) {
@@ -105,6 +121,7 @@ export async function createPerson(input = {}) {
     gender: input.gender ?? 'prefer-not-to-say',
     dateOfBirth: input.dateOfBirth ?? null,
     status: input.status ?? 'active',
+    ...(input.bankAccount ? { bankAccount: toStoredBankAccount(input.bankAccount) } : {}),
   });
 
   return serializePerson(person);
@@ -130,6 +147,10 @@ export async function updatePerson(personId, updates = {}) {
   if (updates.dateOfBirth !== undefined)
     person.dateOfBirth = updates.dateOfBirth ? new Date(updates.dateOfBirth) : null;
   if (updates.status !== undefined) person.status = updates.status;
+  // New or changed bank details must be confirmed again before the next payout.
+  if (updates.bankAccount !== undefined) {
+    person.bankAccount = updates.bankAccount ? toStoredBankAccount(updates.bankAccount) : null;
+  }
 
   await person.save();
   return serializePerson(person);

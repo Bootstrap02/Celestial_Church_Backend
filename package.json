@@ -7,7 +7,8 @@
     "dev": "node --watch server.js",
     "start": "node server.js",
     "build": "node --check server.js && node --check src/app.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "create-first-admin": "node scripts/create-first-admin.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

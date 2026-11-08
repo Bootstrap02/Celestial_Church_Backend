@@ -1,10 +1,3 @@
-export { initializePayment } from './payment-initialization.js';
-export { createDedicatedVirtualAccount } from './dedicated-accounts.js';
-export { verifyPayment } from './payment-verification.js';
+export { getPaystackProvider } from './provider.js';
 export { handleMockWebhook, verifyWebhookSignature } from './webhook.js';
-export { createTransferRecipient } from './transfer-recipients.js';
-export { createSingleTransfer } from './single-transfer.js';
-export { createBulkTransfers } from './bulk-transfers.js';
-export { verifyTransferStatus } from './transfer-status.js';
-export { reconcileTransfer } from './transfer-reconciliation.js';
 export { simulatePaymentEvent } from './mock-provider.js';

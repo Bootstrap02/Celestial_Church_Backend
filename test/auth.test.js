@@ -66,4 +66,36 @@ describe('auth routes', () => {
     expect(response.body.data.accessToken).toBeTruthy();
     expect(response.body.data.refreshToken).toBeTruthy();
   });
+
+  it('requires sign-in to log out or change a password', async () => {
+    await request(app).post('/api/v1/auth/logout').send({}).expect(401);
+    await request(app)
+      .post('/api/v1/auth/change-password')
+      .send({ currentPassword: 'a', newPassword: 'StrongPass123' })
+      .expect(401);
+  });
+
+  it('answers a password-reset request the same way for any email', async () => {
+    userFindOneMock.mockResolvedValue(null);
+    const response = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'nobody@example.com' })
+      .expect(200);
+    expect(response.body.success).toBe(true);
+    expect(userFindOneMock).toHaveBeenCalledTimes(1);
+
+    await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'not-an-email' })
+      .expect(400);
+  });
+
+  it('validates reset and refresh bodies before touching the database', async () => {
+    await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: 'short', password: 'x' })
+      .expect(400);
+    await request(app).post('/api/v1/auth/refresh').send({}).expect(400);
+    expect(userFindByIdMock).not.toHaveBeenCalled();
+  });
 });

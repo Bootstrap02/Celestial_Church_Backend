@@ -21,23 +21,23 @@ router.use(authenticate);
 
 router.get(
   '/',
-  authorize({ roles: ['central-admin'] }),
+  authorize({ permissions: ['user:read'] }),
   validateRequest(directoryQuerySchema, 'query'),
   listUserAccountsController,
 );
 router.post(
   '/',
-  authorize({ roles: ['central-admin'] }),
+  authorize({ permissions: ['user:write'] }),
   validateRequest(userAccountSchema),
   createUserAccountController,
 );
-router.get('/:id', authorize({ roles: ['central-admin'] }), getUserAccountController);
+router.get('/:id', authorize({ permissions: ['user:read'] }), getUserAccountController);
 router.patch(
   '/:id',
-  authorize({ roles: ['central-admin'] }),
+  authorize({ permissions: ['user:update'] }),
   validateRequest(userAccountUpdateSchema),
   updateUserAccountController,
 );
-router.delete('/:id', authorize({ roles: ['central-admin'] }), deactivateUserAccountController);
+router.delete('/:id', authorize({ permissions: ['user:update'] }), deactivateUserAccountController);
 
 export default router;

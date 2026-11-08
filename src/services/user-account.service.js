@@ -1,8 +1,16 @@
+import { passwordProblem } from './password-policy.js';
 import { mongoose } from '../config/database.js';
 import { Person } from '../models/person.model.js';
 import { UserAccount } from '../models/user-account.model.js';
 import { hashPassword } from '../utils/auth.js';
-import { permissionsForRole, USER_ACCOUNT_ROLES } from './role-permissions.js';
+import {
+  canManageRoles,
+  hasPermission,
+  normalizeRole,
+  permissionsForRoles,
+  rolesOf,
+  USER_ACCOUNT_ROLES,
+} from './role-permissions.js';
 
 function ensureDatabaseReady() {
   if (mongoose.connection.readyState !== 1) {
@@ -15,15 +23,27 @@ function ensureDatabaseReady() {
   }
 }
 
-function normalizePermissions(role, permissions = []) {
-  const allowed = permissionsForRole(role);
-  if (permissions.some((permission) => !allowed.includes(permission))) {
-    const error = new Error('Permissions must be granted through the selected role.');
-    error.code = 'FORBIDDEN';
-    error.status = 403;
+function normalizePermissions(roles) {
+  return permissionsForRoles(roles);
+}
+
+/** Accepts `roles` (list) or the older single `role`. Returns a clean, de-duplicated list. */
+function parseRoles(input) {
+  const raw = Array.isArray(input.roles) ? input.roles : [input.role];
+  const roles = [
+    ...new Set(
+      raw
+        .filter((value) => value !== undefined && value !== '')
+        .map((value) => normalizeRole(String(value))),
+    ),
+  ];
+  if (roles.length === 0 || roles.some((role) => !USER_ACCOUNT_ROLES.includes(role))) {
+    const error = new Error('The selected role is not valid for this project.');
+    error.code = 'INVALID_ROLE';
+    error.status = 400;
     throw error;
   }
-  return [...allowed];
+  return roles;
 }
 
 function serializeUserAccount(account) {
@@ -43,8 +63,9 @@ function serializeUserAccount(account) {
         }
       : null,
     email: account.email,
-    role: account.role,
-    permissions: Array.isArray(account.permissions) ? account.permissions : [],
+    role: rolesOf(account)[0],
+    roles: rolesOf(account),
+    permissions: permissionsForRoles(rolesOf(account)),
     status: account.status,
     lastLoginAt: account.lastLoginAt ? new Date(account.lastLoginAt).toISOString() : null,
     createdAt: account.createdAt ? new Date(account.createdAt).toISOString() : null,
@@ -60,8 +81,29 @@ function authorizeUserManagement(actor) {
     throw error;
   }
 
-  if (actor.role !== 'central-admin') {
+  // Permissions come from the actor's current role, never from values the caller supplies.
+  if (!hasPermission(permissionsForRoles(rolesOf(actor)), 'user:write')) {
     const error = new Error('You are not authorised to manage user accounts.');
+    error.code = 'FORBIDDEN';
+    error.status = 403;
+    throw error;
+  }
+}
+
+function requireAssignableRole(actor, roles) {
+  const list = Array.isArray(roles) ? roles : [roles];
+  if (!canManageRoles(rolesOf(actor), list.map(normalizeRole))) {
+    const error = new Error('You are not allowed to manage accounts with that role.');
+    error.code = 'FORBIDDEN';
+    error.status = 403;
+    throw error;
+  }
+}
+
+function forbidSelfChange(actor, accountId) {
+  const actorId = actor.id ?? actor.sub;
+  if (actorId && String(actorId) === String(accountId)) {
+    const error = new Error('You cannot change your own role or status.');
     error.code = 'FORBIDDEN';
     error.status = 403;
     throw error;
@@ -127,7 +169,6 @@ export async function createUserAccountForPerson(input = {}, actor) {
     .trim()
     .toLowerCase();
   const rawPassword = String(input.password ?? '');
-  const role = String(input.role ?? '');
 
   if (!personId || !email || rawPassword.length < 8) {
     const error = new Error('Person ID, email, password and a valid role are required.');
@@ -136,12 +177,16 @@ export async function createUserAccountForPerson(input = {}, actor) {
     throw error;
   }
 
-  if (!USER_ACCOUNT_ROLES.includes(role)) {
-    const error = new Error('The selected role is not valid for this project.');
-    error.code = 'INVALID_ROLE';
+  const weak = passwordProblem(rawPassword, { email });
+  if (weak) {
+    const error = new Error(`Choose a stronger password. ${weak}`);
+    error.code = 'WEAK_PASSWORD';
     error.status = 400;
     throw error;
   }
+
+  const roles = parseRoles(input);
+  requireAssignableRole(actor, roles);
 
   const person = await Person.findById(personId);
   if (!person) {
@@ -172,8 +217,9 @@ export async function createUserAccountForPerson(input = {}, actor) {
     person: personId,
     email,
     passwordHash,
-    role,
-    permissions: normalizePermissions(role),
+    role: roles[0],
+    roles,
+    permissions: normalizePermissions(roles),
     status: input.status ?? 'active',
   });
 
@@ -191,6 +237,11 @@ export async function updateUserAccountById(userId, updates = {}, actor) {
     error.code = 'USER_NOT_FOUND';
     error.status = 404;
     throw error;
+  }
+
+  requireAssignableRole(actor, rolesOf(user));
+  if (updates.role !== undefined || updates.roles !== undefined || updates.status !== undefined) {
+    forbidSelfChange(actor, user._id);
   }
 
   if (updates.email !== undefined) {
@@ -211,16 +262,12 @@ export async function updateUserAccountById(userId, updates = {}, actor) {
     user.email = email;
   }
 
-  if (updates.role !== undefined) {
-    const nextRole = String(updates.role);
-    if (!USER_ACCOUNT_ROLES.includes(nextRole)) {
-      const error = new Error('That role is not recognised.');
-      error.code = 'INVALID_ROLE';
-      error.status = 400;
-      throw error;
-    }
-    user.role = nextRole;
-    user.permissions = normalizePermissions(nextRole);
+  if (updates.role !== undefined || updates.roles !== undefined) {
+    const nextRoles = parseRoles(updates);
+    requireAssignableRole(actor, nextRoles);
+    user.role = nextRoles[0];
+    user.roles = nextRoles;
+    user.permissions = normalizePermissions(nextRoles);
   }
 
   if (updates.permissions !== undefined) {
@@ -239,19 +286,20 @@ export async function updateUserAccountById(userId, updates = {}, actor) {
       throw error;
     }
     user.status = nextStatus;
-    if (nextStatus !== 'active') user.refreshTokenHash = null;
+    if (nextStatus !== 'active') user.refreshSessions = [];
   }
 
   if (updates.password !== undefined) {
     const password = String(updates.password ?? '');
-    if (password.length < 8) {
-      const error = new Error('Password must be at least 8 characters long.');
-      error.code = 'VALIDATION_ERROR';
+    const weak = passwordProblem(password, { email: updates.email ?? user.email });
+    if (weak) {
+      const error = new Error(`Choose a stronger password. ${weak}`);
+      error.code = 'WEAK_PASSWORD';
       error.status = 400;
       throw error;
     }
     user.passwordHash = await hashPassword(password);
-    user.refreshTokenHash = null;
+    user.refreshSessions = [];
   }
 
   await user.save();
@@ -269,8 +317,11 @@ export async function deactivateUserAccount(userId, actor) {
     throw error;
   }
 
+  requireAssignableRole(actor, rolesOf(user));
+  forbidSelfChange(actor, user._id);
+
   user.status = 'inactive';
-  user.refreshTokenHash = null;
+  user.refreshSessions = [];
   await user.save();
   return serializeUserAccount(await UserAccount.findById(userId).populate('person'));
 }
