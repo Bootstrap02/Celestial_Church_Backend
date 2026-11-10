@@ -4,7 +4,16 @@ import { authorize } from '../middleware/authorize.js';
 import { validateRequest } from '../middleware/validate-request.js';
 import { decisionSchema, payoutPrepareSchema } from '../validators/admin.validator.js';
 import { decidePayout, listPayouts, preparePayout } from '../services/payout.service.js';
-import { confirmBankAccount, getTransfers, sendPayout } from '../services/payout-send.service.js';
+import {
+  confirmBankAccount,
+  getTransfers,
+  listProblems,
+  retryTransfer,
+  startSending,
+} from '../services/payout-send.service.js';
+import { getSchedule } from '../services/payout.service.js';
+import { scheduleFromEnv } from '../services/payout-scheduler.service.js';
+import { env } from '../config/env.js';
 
 const router = Router();
 router.use(authenticate);
@@ -19,6 +28,34 @@ const send =
     }
   };
 
+router.get(
+  '/schedule',
+  authorize({ permissions: ['payout:read'] }),
+  send(
+    () =>
+      getSchedule({
+        config: scheduleFromEnv(),
+        mode: env.PAYSTACK_MODE,
+        sendingEnabled: env.SCHEDULER_ENABLED && env.PAYSTACK_PAYOUTS_ENABLED,
+      }),
+    200,
+    'Payout timetable retrieved successfully.',
+  ),
+);
+router.get(
+  '/problems',
+  authorize({ permissions: ['payout:read'] }),
+  send(
+    (request) => listProblems({ period: request.query.period }),
+    200,
+    'Transfers needing attention retrieved successfully.',
+  ),
+);
+router.post(
+  '/transfers/:id/retry',
+  authorize({ permissions: ['payout:send'] }),
+  send((request) => retryTransfer(request.params.id, request.user), 200, 'Transfer sent again.'),
+);
 router.get(
   '/',
   authorize({ permissions: ['payout:read'] }),
@@ -81,15 +118,11 @@ router.get(
   authorize({ permissions: ['payout:read'] }),
   send((request) => getTransfers(request.params.id), 200, 'Transfers retrieved successfully.'),
 );
-// Sends the approved list. Does nothing real unless PAYSTACK_PAYOUTS_ENABLED=true; mock mode sends nothing at all.
+// "Send now": starts (or continues) sending an APPROVED list, 100 people a minute. Refused unless approved.
 router.post(
   '/:id/send',
   authorize({ permissions: ['payout:send'] }),
-  send(
-    (request) => sendPayout(request.params.id, request.user),
-    200,
-    'Payout sent for processing.',
-  ),
+  send((request) => startSending(request.params.id), 200, 'Sending started.'),
 );
 
 export default router;

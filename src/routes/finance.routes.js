@@ -23,6 +23,13 @@ import {
   reversePayment,
 } from '../services/finance.service.js';
 import { hasPermission } from '../services/role-permissions.js';
+import { monthlyReport, monthlyReportXlsx } from '../services/report.service.js';
+import { XLSX_MIME } from '../services/xlsx-writer.js';
+import {
+  parishRecord,
+  parishRecordXlsx,
+  searchParishRecords,
+} from '../services/parish-record.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -166,6 +173,55 @@ router.get(
     200,
     'Earnings retrieved successfully.',
   ),
+);
+
+// Monthly report, BY REGION (every region in one sheet). Money counts in the month it arrived.
+router.get(
+  '/reports/monthly',
+  authorize({ permissions: ['finance:read'] }),
+  send((request) => monthlyReport(request.query.period), 200, 'Report retrieved successfully.'),
+);
+// One parish's whole financial record, found by the priest's name or the parish name.
+router.get(
+  '/parishes/search',
+  authorize({ permissions: ['finance:read'] }),
+  send((request) => searchParishRecords(request.query.q), 200, 'Parishes found.'),
+);
+router.get(
+  '/parishes/:id/record',
+  authorize({ permissions: ['finance:read'] }),
+  send((request) => parishRecord(request.params.id), 200, 'Parish record retrieved successfully.'),
+);
+router.get(
+  '/parishes/:id/record.xlsx',
+  authorize({ permissions: ['finance:read'] }),
+  async (request, response, next) => {
+    try {
+      const file = await parishRecordXlsx(request.params.id);
+      response.setHeader('Content-Type', XLSX_MIME);
+      response.setHeader('Content-Disposition', 'attachment; filename="parish-record.xlsx"');
+      return response.send(file);
+    } catch (error) {
+      return next(error);
+    }
+  },
+);
+router.get(
+  '/reports/monthly.xlsx',
+  authorize({ permissions: ['finance:read'] }),
+  async (request, response, next) => {
+    try {
+      const file = await monthlyReportXlsx(request.query.period);
+      response.setHeader('Content-Type', XLSX_MIME);
+      response.setHeader(
+        'Content-Disposition',
+        `attachment; filename="monthly-report-${request.query.period}.xlsx"`,
+      );
+      return response.send(file);
+    } catch (error) {
+      return next(error);
+    }
+  },
 );
 
 export default router;

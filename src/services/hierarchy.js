@@ -143,14 +143,29 @@ export function resolveEarningChain(units, appointments, parishId, date = new Da
     return holders[0]?.personId ?? null;
   };
 
+  // Nobody earns from the parish they run themselves: an officer above parish level who is also this
+  // parish's priest pays like any priest, and his level counts as vacant for THIS parish only (that
+  // share stays in the central account; levels are never skipped).
+  const parishPriests = appointments
+    .filter(
+      (item) =>
+        String(item.unitId) === String(chain[0].id) &&
+        item.position === 'priest' &&
+        isCurrent(item, date),
+    )
+    .map((item) => String(item.personId));
+
   // Walk up, and fill any missing intermediate level as vacant so no level is skipped.
   const earners = [];
   for (let index = 1; index < LEVELS.length; index += 1) {
     const unit = chain.find((candidate) => candidate.type === LEVELS[index].type);
+    const holder = unit ? holderOf(unit) : null;
+    const runsThisParish = holder != null && parishPriests.includes(String(holder));
     earners.push({
       key: LEVELS[index].position,
       unitId: unit ? String(unit.id) : null,
-      beneficiaryId: unit ? holderOf(unit) : null,
+      beneficiaryId: runsThisParish ? null : holder,
+      ...(runsThisParish ? { ownParish: true } : {}),
     });
   }
   return earners;

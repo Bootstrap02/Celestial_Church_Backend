@@ -245,6 +245,21 @@ async function handleChargeSuccess(event) {
 
 async function handleTransferEvent(event) {
   const transfer = parseTransferEvent(event);
+  const existing = await PayoutTransfer.findOne({ reference: transfer.reference });
+  // Cross-check: the webhook must describe the amount we sent. A different amount is never accepted
+  // as "paid"; it is flagged for the Accountant General instead.
+  if (existing && transfer.amountKobo != null && transfer.amountKobo !== existing.amountKobo) {
+    existing.failureReason = `Paystack reported ${transfer.amountKobo} kobo but ${existing.amountKobo} kobo was sent. Check this transfer in Paystack.`;
+    await existing.save();
+    await remember(`${event.event}:${transfer.reference}`, {
+      type: event.event,
+      reference: transfer.reference,
+      status: 'error',
+      detail: existing.failureReason,
+      amountKobo: transfer.amountKobo,
+    });
+    return { outcome: 'amount-mismatch' };
+  }
   const updated = await PayoutTransfer.findOneAndUpdate(
     { reference: transfer.reference },
     {

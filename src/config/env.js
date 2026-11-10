@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { paystackConfigProblems } from '../integrations/paystack/guards.js';
+import { validateSchedule } from '../services/payout-schedule.js';
 
 const booleanFlag = z
   .string()
@@ -48,6 +49,16 @@ const envSchema = z
       .default('info'),
     SENTRY_DSN: z.string().default(''),
     WORKERS_ENABLED: booleanFlag,
+    // Monthly payout timetable (Nigerian time). The scheduler only ever sends a list the Accountant General approved.
+    SCHEDULER_ENABLED: booleanFlag,
+    CRON_SECRET: z.string().default(''),
+    PAYOUT_PREPARE_DAY: z.coerce.number().int().default(1),
+    PAYOUT_AUDIT_FROM_DAY: z.coerce.number().int().default(6),
+    PAYOUT_AUDIT_TO_DAY: z.coerce.number().int().default(7),
+    PAYOUT_DAY: z.coerce.number().int().default(8),
+    PAYOUT_HOUR: z.coerce.number().int().default(8),
+    PAYOUT_BATCH_SIZE: z.coerce.number().int().default(100),
+    PAYOUT_BATCH_INTERVAL_SECONDS: z.coerce.number().int().default(60),
   })
   .superRefine((value, context) => {
     // Paystack safety applies everywhere, not just production: a risky combination never starts.
@@ -59,6 +70,31 @@ const envSchema = z
       payoutsEnabled: value.PAYSTACK_PAYOUTS_ENABLED,
     })) {
       context.addIssue({ code: 'custom', path: ['PAYSTACK_MODE'], message });
+    }
+    try {
+      validateSchedule({
+        prepareDay: value.PAYOUT_PREPARE_DAY,
+        auditFromDay: value.PAYOUT_AUDIT_FROM_DAY,
+        auditToDay: value.PAYOUT_AUDIT_TO_DAY,
+        payoutDay: value.PAYOUT_DAY,
+        payoutHour: value.PAYOUT_HOUR,
+        batchSize: value.PAYOUT_BATCH_SIZE,
+        intervalSeconds: value.PAYOUT_BATCH_INTERVAL_SECONDS,
+      });
+    } catch (error) {
+      context.addIssue({ code: 'custom', path: ['PAYOUT_DAY'], message: error.message });
+    }
+    if (
+      value.SCHEDULER_ENABLED &&
+      value.NODE_ENV === 'production' &&
+      value.CRON_SECRET &&
+      value.CRON_SECRET.length < 24
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CRON_SECRET'],
+        message: 'must be at least 24 characters.',
+      });
     }
     if (value.NODE_ENV !== 'production') return;
 

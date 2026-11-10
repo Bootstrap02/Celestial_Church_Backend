@@ -147,8 +147,8 @@ describe('audit rules for corrections', () => {
       resource: 'correction',
       action: 'request',
     });
-    expect(classifyRequest('POST', '/corrections/c1/escalate')).toMatchObject({
-      action: 'escalate',
+    expect(classifyRequest('POST', '/corrections/c1/apply')).toMatchObject({
+      action: 'apply',
       resourceId: 'c1',
     });
     expect(classifyRequest('POST', '/corrections/c1/approve')).toMatchObject({ action: 'approve' });

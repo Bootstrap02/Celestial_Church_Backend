@@ -73,6 +73,28 @@ describe('earning chain', () => {
     ]);
   });
 
+  it('gives nothing to an officer from the parish he runs himself, but everyone else still earns', () => {
+    const runsP1 = [
+      ...full.filter((a) => a.position !== 'priest'),
+      appt('p1', 'gen1', 'priest'),
+      appt('p3', 'priest3', 'priest'),
+    ];
+    const own = resolveEarningChain(units, runsP1, 'p1');
+    expect(own.map((l) => [l.key, l.beneficiaryId])).toEqual([
+      ['archdiocese', 'arch1'],
+      ['superintendent', 'sup1'],
+      ['general-superintendent', null],
+      ['regional-head', 'head1'],
+    ]);
+    expect(own[2].ownParish).toBe(true);
+    // In a parish he does not run, he is paid as usual.
+    expect(
+      resolveEarningChain(units, [...runsP1, appt('a2', 'arch2', 'archdiocese')], 'p3').find(
+        (l) => l.key === 'general-superintendent',
+      ).beneficiaryId,
+    ).toBe('gen1');
+  });
+
   it('marks a vacant level without skipping it', () => {
     const withoutSuper = full.filter((a) => a.position !== 'superintendent');
     const chain = resolveEarningChain(units, withoutSuper, 'p1');

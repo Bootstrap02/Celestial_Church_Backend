@@ -56,6 +56,17 @@ It refuses to run if any account already exists. Sign in with it, then change th
 6. Test a payment: in the Paystack test dashboard, use its dedicated-account test tools to send a test credit to a parish's account number. The payment should appear under Payments within seconds.
 7. Payouts stay off until `PAYSTACK_PAYOUTS_ENABLED=true`. Turn it on only in test mode first, and only after the Accountant General has confirmed each person's bank details.
 
+## 5b. The monthly payout timetable (automatic)
+
+The server can run the monthly cycle by itself (Nigerian time): the list is prepared on the 1st, the Accountant General audits and approves it on the 6th-7th, and an approved list is sent to Paystack from 08:00 on the 8th, 100 people per minute.
+
+1. Set on Render: `SCHEDULER_ENABLED=true`. The other settings (`PAYOUT_PREPARE_DAY=1`, `PAYOUT_AUDIT_FROM_DAY=6`, `PAYOUT_AUDIT_TO_DAY=7`, `PAYOUT_DAY=8`, `PAYOUT_HOUR=8`, `PAYOUT_BATCH_SIZE=100`, `PAYOUT_BATCH_INTERVAL_SECONDS=60`) already default to the church's timetable.
+2. **The server must be awake.** Render's free plan sleeps, so a sleeping server misses the 8th. Use a paid plan, or set `CRON_SECRET` (a long random value) and make an outside timer such as cron-job.org call `POST https://<your-service>.onrender.com/api/v1/scheduler/tick` every minute with the header `x-cron-secret: <value>`.
+3. Nothing is sent unless the Accountant General approved that month's list **and** `PAYSTACK_PAYOUTS_ENABLED=true`. An unapproved list just waits, however late it is.
+4. Paystack may ask for an OTP on every transfer. Bulk, unattended sending needs that turned off in Paystack (Settings > Preferences > Transfers). Decide that deliberately with the Accountant General: it is a Paystack account setting, not something this server can change.
+5. Paystack must hold enough balance in the transfer balance. A transfer Paystack refuses (for example, insufficient balance) shows on **Failed transfers** with Paystack's reason and can be tried again by the Accountant General.
+6. If Paystack cannot be reached during a send, the outcome of those transfers is unknown, so they stay "pending" and are checked with Paystack. They are never sent a second time until they are known to have failed.
+
 ## 6. Going live with real money (later, deliberately)
 
 Needs all of: the church's approval, the Accountant General's central account set up in Paystack, `PAYSTACK_MODE=live`, `PAYSTACK_ALLOW_LIVE=true`, a `sk_live_` key. Until then the server blocks it.

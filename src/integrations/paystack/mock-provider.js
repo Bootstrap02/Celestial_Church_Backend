@@ -63,6 +63,16 @@ export const mockPaystackProvider = {
   async transfer({ reference }) {
     return { transferCode: `TRF_mock_${reference.slice(-12)}`, status: 'success', simulated: true };
   },
+  async bulkTransfer({ transfers }) {
+    return {
+      items: transfers.map((item) => ({
+        recipientCode: item.recipientCode,
+        transferCode: `TRF_mock_${item.reference.slice(-12)}`,
+        status: 'success',
+      })),
+      simulated: true,
+    };
+  },
   async verifyTransfer() {
     return { status: 'success', simulated: true };
   },

@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
 
-// One payout list per month. Once approved it is frozen. Nothing here sends money: sending to
-// Paystack is a separate, later step that may only use batches with status 'approved'.
+// One payout list per month. Once approved it is frozen. Sending to Paystack may only ever
+// use a batch with status 'approved'; the scheduler and the manual button both check it.
 const payoutBatchSchema = new mongoose.Schema(
   {
-    period: { type: String, required: true, match: /^\d{4}-\d{2}$/ },
+    period: { type: String, required: true, match: /^\d{4}-\d{2}$/, index: true },
     status: {
       type: String,
       enum: ['pending', 'approved', 'rejected'],
@@ -30,7 +30,19 @@ const payoutBatchSchema = new mongoose.Schema(
       default: [],
     },
     fingerprint: { type: String, required: true },
-    preparedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'UserAccount', required: true },
+    // null and automatic=true when the scheduler prepared it on the 1st
+    preparedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'UserAccount', default: null },
+    automatic: { type: Boolean, default: false },
+    // While still pending the list is kept current automatically (late history entries, corrections).
+    refreshedAt: { type: Date, default: null },
+    // Sending progress. `requestedAt` is the Accountant General pressing "Send now" (needs approval too).
+    sending: {
+      requestedAt: { type: Date, default: null },
+      startedAt: { type: Date, default: null },
+      lastChunkAt: { type: Date, default: null },
+      completedAt: { type: Date, default: null },
+      leaseUntil: { type: Date, default: null },
+    },
     decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'UserAccount', default: null },
     decidedAt: { type: Date, default: null },
     decisionNote: { type: String, trim: true, maxlength: 1000, default: '' },

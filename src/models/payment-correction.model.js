@@ -18,7 +18,7 @@ const paymentCorrectionSchema = new mongoose.Schema(
     payment: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', required: true, index: true },
     parish: { type: mongoose.Schema.Types.ObjectId, ref: 'OrganisationUnit', required: true },
     kind: { type: String, enum: CORRECTION_KINDS, required: true },
-    status: { type: String, enum: CORRECTION_STATUSES, default: 'review', index: true },
+    status: { type: String, enum: CORRECTION_STATUSES, default: 'pending', index: true },
     changes: { type: mongoose.Schema.Types.Mixed, default: {} },
     reason: { type: String, required: true, maxlength: 1000 },
     // What the record said when the request was made, so reviewers see before and after.
@@ -30,8 +30,8 @@ const paymentCorrectionSchema = new mongoose.Schema(
       index: true,
     },
     initiatedByName: { type: String, default: '' },
-    review: { type: stepSchema, default: () => ({}) }, // the financial admin who escalated or rejected it
     decision: { type: stepSchema, default: () => ({}) }, // the Accountant General's approval or rejection
+    execution: { type: stepSchema, default: () => ({}) }, // the financial admin who made the correction
     reversalId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', default: null },
     replacementId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', default: null },
     applyError: { type: String, default: '' },

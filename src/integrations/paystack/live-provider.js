@@ -29,16 +29,7 @@ export function createLiveProvider({
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(20_000),
     });
-    let payload;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new PaystackApiError(
-        `Paystack returned an invalid response (${response.status}).`,
-        response.status,
-        null,
-      );
-    }
+    const payload = await response.json().catch(() => null);
     if (!response.ok || payload?.status === false) {
       // Never echo the key or full response to callers; keep Paystack's own message.
       throw new PaystackApiError(
@@ -112,9 +103,36 @@ export function createLiveProvider({
       return { transferCode: data.transfer_code, status: data.status };
     },
 
+    /**
+     * Up to 100 transfers in ONE call (Paystack's bulk limit). Each carries our own reference, so a
+     * repeated call can never pay the same person twice. Results come back in recipient order.
+     */
+    async bulkTransfer({ transfers }) {
+      if (transfers.length === 0) return { items: [] };
+      if (transfers.length > 100)
+        throw new Error('Paystack allows at most 100 transfers in one bulk call.');
+      const data = await call('POST', '/transfer/bulk', {
+        currency: 'NGN',
+        source: 'balance',
+        transfers: transfers.map((item) => ({
+          amount: item.amountKobo,
+          recipient: item.recipientCode,
+          reference: item.reference,
+          reason: item.reason,
+        })),
+      });
+      return {
+        items: (data ?? []).map((item) => ({
+          recipientCode: item.recipient,
+          transferCode: item.transfer_code,
+          status: item.status,
+        })),
+      };
+    },
+
     async verifyTransfer(reference) {
       const data = await call('GET', `/transfer/verify/${encodeURIComponent(reference)}`);
-      return { status: data.status };
+      return { status: data.status, reason: data.reason ?? data.message ?? '' };
     },
   };
 }

@@ -47,16 +47,12 @@ const view = (correction) => ({
       : [],
   initiatedByName: correction.initiatedByName,
   initiatedBy: String(correction.initiatedBy),
-  review: {
-    byName: correction.review?.byName ?? '',
-    at: iso(correction.review?.at),
-    note: correction.review?.note ?? '',
-  },
   decision: {
     byName: correction.decision?.byName ?? '',
     at: iso(correction.decision?.at),
     note: correction.decision?.note ?? '',
   },
+  execution: { byName: correction.execution?.byName ?? '', at: iso(correction.execution?.at) },
   applyError: correction.applyError,
   createdAt: iso(correction.createdAt),
 });
@@ -159,9 +155,9 @@ async function tell(event, correction, { email = false, personIds = [] } = {}) {
 
 export async function listCorrections(actor, { status, page = 1, limit = 25 } = {}) {
   ensureDatabaseReady();
-  const seesAll =
-    hasPermission(actor.permissions, 'correction:review') ||
-    hasPermission(actor.permissions, 'correction:approve');
+  const seesAll = ['correction:view', 'correction:approve', 'correction:apply'].some((permission) =>
+    hasPermission(actor.permissions, permission),
+  );
   const filter = seesAll ? {} : { initiatedBy: actor.id };
   if (status) filter.status = status;
   const [rows, total] = await Promise.all([
@@ -217,8 +213,11 @@ async function prepareReplacement(original, changes) {
 }
 
 /**
- * escalate / approve / reject / cancel. Approving makes the correction: the original is reversed
- * and (for an amendment) a replacement is added, so the ledger keeps the full story.
+ * approve / reject / apply / cancel.
+ *  - approve and reject: the Accountant General only. Approving changes nothing yet.
+ *  - apply: a financial admin (or the Accountant General) makes the approved correction: the
+ *    original is reversed and, for an amendment, a replacement is added, so the ledger keeps the
+ *    full story. It can never run before the Accountant General has approved.
  */
 export async function decideCorrection(id, action, { note = '' } = {}, actor) {
   ensureDatabaseReady();
@@ -230,21 +229,20 @@ export async function decideCorrection(id, action, { note = '' } = {}, actor) {
   const byName = await nameOf(actor);
   const step = { by: actor.id, byName, at: new Date(), note: String(note).trim() };
 
-  if (action === 'approve') return approve(correction, step, actor);
+  if (action === 'apply') return apply(correction, step, actor);
 
-  const stepField = correction.status === 'review' ? 'review' : 'decision';
   const claimed = await PaymentCorrection.findOneAndUpdate(
     { _id: correction._id, status: correction.status },
-    { status: target, ...(action === 'cancel' ? {} : { [stepField]: step }) },
+    { status: target, ...(action === 'cancel' ? {} : { decision: step }) },
     { new: true },
   );
   if (!claimed) throw fail('This request has already been dealt with.', 'ALREADY_DECIDED', 409);
-  if (action === 'escalate') await tell('escalated', claimed);
+  if (action === 'approve') await tell('approved', claimed);
   if (action === 'reject') await tell('rejected', claimed);
   return view(claimed);
 }
 
-async function approve(correction, step, actor) {
+async function apply(correction, step, actor) {
   const original = await Payment.findById(correction.payment);
   if (!original) throw fail('The payment no longer exists.', 'NOT_FOUND', 404);
   if (await Payment.exists({ reversalOf: original._id }))
@@ -260,8 +258,8 @@ async function approve(correction, step, actor) {
   if (correction.kind === 'amend') replacement = await prepareReplacement(original, changes);
 
   const claimed = await PaymentCorrection.findOneAndUpdate(
-    { _id: correction._id, status: 'escalated' },
-    { status: 'applied', decision: step },
+    { _id: correction._id, status: 'approved' },
+    { status: 'applied', execution: step },
     { new: true },
   );
   if (!claimed) throw fail('This request has already been dealt with.', 'ALREADY_DECIDED', 409);
@@ -269,7 +267,7 @@ async function approve(correction, step, actor) {
   try {
     const reversal = await reversePayment(
       String(original._id),
-      { reason: `Correction approved: ${correction.reason}` },
+      { reason: `Correction approved by the Accountant General: ${correction.reason}` },
       { id: actor.id },
     );
     claimed.reversalId = reversal.id;

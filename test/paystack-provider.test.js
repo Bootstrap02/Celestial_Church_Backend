@@ -126,3 +126,16 @@ describe('mock provider', () => {
     expect((await mockPaystackProvider.transfer({ reference: 'payout-x-y' })).simulated).toBe(true);
   });
 });
+
+describe('transfer webhook amount', () => {
+  it('carries the amount Paystack reports so it can be cross-checked', async () => {
+    const { parseTransferEvent } = await import('../src/integrations/paystack/events.js');
+    expect(
+      parseTransferEvent({ event: 'transfer.success', data: { reference: 'r1', amount: 250000 } })
+        .amountKobo,
+    ).toBe(250000);
+    expect(
+      parseTransferEvent({ event: 'transfer.failed', data: { reference: 'r1' } }).amountKobo,
+    ).toBeNull();
+  });
+});

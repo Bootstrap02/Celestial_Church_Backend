@@ -57,6 +57,8 @@ const personSchema = new mongoose.Schema(
           last4: { type: String },
           // Set once the Accountant General has checked the details before the first payout.
           confirmedAt: { type: Date, default: null },
+          // Paystack's code for this account; created once and reused. Cleared when the details change.
+          recipientCode: { type: String, default: null },
           confirmedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'UserAccount', default: null },
         },
         { _id: false },

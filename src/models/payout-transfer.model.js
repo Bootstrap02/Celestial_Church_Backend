@@ -23,7 +23,9 @@ const payoutTransferSchema = new mongoose.Schema(
     transferCode: { type: String, default: null },
     failureReason: { type: String, default: '' },
     attempts: { type: Number, default: 0 },
-    sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'UserAccount', required: true },
+    // null when the scheduler sent it automatically
+    sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'UserAccount', default: null },
+    automatic: { type: Boolean, default: false },
   },
   { timestamps: true, toJSON: { versionKey: false } },
 );

@@ -11,6 +11,8 @@ import {
   PayoutError,
 } from './payout.js';
 import { periodOf } from './payment-record.js';
+import { DEFAULT_SCHEDULE, stageOf, timetableFor } from './payout-schedule.js';
+import { PayoutTransfer } from '../models/payout-transfer.model.js';
 
 function fail(message, code, status) {
   return new PayoutError(message, code, status);
@@ -36,40 +38,65 @@ async function loadPaymentsFor(period) {
   }));
 }
 
-async function view(batch) {
+export async function view(batch, { config = DEFAULT_SCHEDULE, now = new Date() } = {}) {
   const ids = [
     ...batch.lines.map((line) => line.person),
     ...batch.warnings.map((warning) => warning.person),
   ];
   const people = await Person.find({ _id: { $in: ids } })
-    .select('firstName lastName fullName')
+    .select(
+      'firstName lastName fullName bankAccount.last4 bankAccount.bankName bankAccount.confirmedAt',
+    )
     .lean();
-  const nameOf = new Map(
-    people.map((p) => [String(p._id), p.fullName || `${p.firstName} ${p.lastName}`]),
-  );
+  const byId = new Map(people.map((p) => [String(p._id), p]));
+  const nameOf = (id) =>
+    byId.get(String(id))?.fullName ||
+    (byId.get(String(id))
+      ? `${byId.get(String(id)).firstName} ${byId.get(String(id)).lastName}`
+      : 'Unknown');
+  const bankOf = (id) => {
+    const bank = byId.get(String(id))?.bankAccount;
+    if (!bank?.last4) return 'missing';
+    return bank.confirmedAt ? 'confirmed' : 'unconfirmed';
+  };
+  const table = timetableFor(batch.period, config);
   return {
     id: String(batch._id),
     period: batch.period,
     status: batch.status,
     lines: batch.lines.map((line) => ({
       personId: String(line.person),
-      name: nameOf.get(String(line.person)) ?? 'Unknown',
+      name: nameOf(line.person),
       earnedKobo: line.earnedKobo,
       payments: line.payments,
+      bank: bankOf(line.person),
     })),
     totalKobo: batch.totalKobo,
     receivedKobo: batch.receivedKobo,
     centralKobo: batch.centralKobo,
     warnings: batch.warnings.map((warning) => ({
       personId: String(warning.person),
-      name: nameOf.get(String(warning.person)) ?? 'Unknown',
+      name: nameOf(warning.person),
       earnedKobo: warning.earnedKobo,
     })),
-    preparedBy: String(batch.preparedBy),
+    preparedBy: batch.preparedBy ? String(batch.preparedBy) : null,
+    automatic: Boolean(batch.automatic),
+    refreshedAt: batch.refreshedAt ? new Date(batch.refreshedAt).toISOString() : null,
     decidedBy: batch.decidedBy ? String(batch.decidedBy) : null,
     decidedAt: batch.decidedAt ? new Date(batch.decidedAt).toISOString() : null,
     decisionNote: batch.decisionNote,
     createdAt: batch.createdAt ? new Date(batch.createdAt).toISOString() : null,
+    dueAt: table.dueAt.toISOString(),
+    stage: stageOf({ period: batch.period, batch, now, config }),
+    sending: {
+      requestedAt: batch.sending?.requestedAt
+        ? new Date(batch.sending.requestedAt).toISOString()
+        : null,
+      startedAt: batch.sending?.startedAt ? new Date(batch.sending.startedAt).toISOString() : null,
+      completedAt: batch.sending?.completedAt
+        ? new Date(batch.sending.completedAt).toISOString()
+        : null,
+    },
   };
 }
 
@@ -80,7 +107,7 @@ export async function listPayouts() {
 }
 
 /** Builds the list for a finished month. It waits for the Accountant General; nothing is sent. */
-export async function preparePayout({ period }, actor) {
+export async function preparePayout({ period }, actor = null) {
   ensureDatabaseReady();
   assertPeriodClosed(period, periodOf(new Date()));
   const computed = computePayout(await loadPaymentsFor(period), period);
@@ -106,7 +133,8 @@ export async function preparePayout({ period }, actor) {
         earnedKobo: warning.earnedKobo,
       })),
       fingerprint: fingerprint(computed.lines),
-      preparedBy: actor.id,
+      preparedBy: actor?.id ?? null,
+      automatic: !actor,
     });
     return view(batch);
   } catch (error) {
@@ -154,4 +182,70 @@ export async function decidePayout(batchId, { decision, note = '' }, actor) {
   );
   if (!claimed) throw fail('This payout has already been decided.', 'ALREADY_DECIDED', 409);
   return view(claimed);
+}
+
+/**
+ * While a list is still waiting for the Accountant General, keep it current: late history entries
+ * and corrections change the figures, and he should audit the real ones. Never touches a list that
+ * has been decided, so what he approved is exactly what is later sent.
+ * @returns {boolean} whether the list changed
+ */
+export async function refreshPendingBatch(batchId) {
+  ensureDatabaseReady();
+  const batch = await PayoutBatch.findById(batchId);
+  if (!batch || batch.status !== 'pending') return false;
+  const computed = computePayout(await loadPaymentsFor(batch.period), batch.period);
+  if (fingerprint(computed.lines) === batch.fingerprint) return false;
+  const updated = await PayoutBatch.findOneAndUpdate(
+    { _id: batch._id, status: 'pending' }, // lost the race to an approval: leave it alone
+    {
+      lines: computed.lines.map((line) => ({
+        person: line.personId,
+        earnedKobo: line.earnedKobo,
+        payments: line.payments,
+      })),
+      totalKobo: computed.totalKobo,
+      receivedKobo: computed.receivedKobo,
+      centralKobo: computed.centralKobo,
+      warnings: computed.warnings.map((warning) => ({
+        person: warning.personId,
+        earnedKobo: warning.earnedKobo,
+      })),
+      fingerprint: fingerprint(computed.lines),
+      refreshedAt: new Date(),
+    },
+    { new: true },
+  );
+  return Boolean(updated);
+}
+
+/** The screen's timetable: this month's payout and where it stands. */
+export async function getSchedule({
+  config = DEFAULT_SCHEDULE,
+  now = new Date(),
+  sendingEnabled,
+  mode,
+} = {}) {
+  ensureDatabaseReady();
+  const batches = await PayoutBatch.find({ status: { $in: ['pending', 'approved'] } })
+    .sort({ period: -1 })
+    .limit(3);
+  const items = [];
+  for (const batch of batches) {
+    const counts = await PayoutTransfer.aggregate([
+      { $match: { batch: batch._id } },
+      { $group: { _id: '$status', n: { $sum: 1 } } },
+    ]);
+    const by = Object.fromEntries(counts.map((row) => [row._id, row.n]));
+    items.push({
+      ...(await view(batch, { config, now })),
+      progress: {
+        total: batch.lines.length,
+        success: by.success ?? 0,
+        pending: by.pending ?? 0,
+        failed: (by.failed ?? 0) + (by.reversed ?? 0),
+      },
+    });
+  }
+  return { config, now: now.toISOString(), mode, sendingEnabled, items };
 }

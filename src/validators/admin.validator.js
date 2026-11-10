@@ -209,7 +209,7 @@ export const correctionSchema = z
 
 export const correctionQuerySchema = z.object({
   status: z
-    .enum(['review', 'escalated', 'applied', 'rejected', 'cancelled', 'apply-failed'])
+    .enum(['pending', 'approved', 'applied', 'rejected', 'cancelled', 'apply-failed'])
     .optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(25),

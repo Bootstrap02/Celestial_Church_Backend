@@ -1,7 +1,8 @@
 /**
  * Pure rules for correcting a payment record. Nobody edits a payment directly. The person who
- * posted it asks for a correction; a financial admin reviews and escalates; the Accountant
- * General approves; only then is the original reversed and (for an amendment) replaced.
+ * posted it asks for a correction; the request goes straight to the Accountant General, who alone
+ * approves or declines it; only then can a financial admin make the correction (the original is
+ * reversed and, for an amendment, replaced). Without his approval nothing can be changed.
  *
  * Who may start one (owner's rule, 2026-11-08): only the person who posted the record. For a
  * priest's own payment that is the priest (so his Archdiocese or Superintendent cannot); for a
@@ -9,14 +10,14 @@
  */
 
 export const CORRECTION_STATUSES = Object.freeze([
-  'review',
-  'escalated',
+  'pending',
+  'approved',
   'applied',
   'rejected',
   'cancelled',
   'apply-failed',
 ]);
-export const OPEN_STATUSES = Object.freeze(['review', 'escalated']);
+export const OPEN_STATUSES = Object.freeze(['pending', 'approved']);
 export const CORRECTION_KINDS = Object.freeze(['amend', 'void']);
 const CHANGE_KEYS = ['amountKobo', 'paidAt', 'coversPeriod', 'note'];
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -120,21 +121,26 @@ export function describeChanges(original, changes) {
 }
 
 const TRANSITIONS = {
-  review: { escalate: 'escalated', reject: 'rejected', cancel: 'cancelled' },
-  escalated: { approve: 'applied', reject: 'rejected', cancel: 'cancelled' },
+  // waiting for the Accountant General
+  pending: { approve: 'approved', reject: 'rejected', cancel: 'cancelled' },
+  // approved, waiting for a financial admin to make it (the Accountant General may still decline)
+  approved: { apply: 'applied', reject: 'rejected' },
 };
 
 /**
  * @param correction { status, initiatedBy }
- * @param action     'escalate' | 'approve' | 'reject' | 'cancel'
- * @param actor      { id, permissions-checked-by-caller }
+ * @param action     'approve' | 'reject' | 'apply' | 'cancel'
+ * @param actor      { id }  (permissions are checked by the caller, see permissionFor)
  * @returns the status it moves to
  */
 export function nextStatus(correction, action, actor) {
   const target = TRANSITIONS[correction.status]?.[action];
   if (!target) {
+    const verb =
+      { approve: 'approved', reject: 'rejected', apply: 'made', cancel: 'withdrawn' }[action] ??
+      action;
     throw new CorrectionError(
-      `This request is ${correction.status}, so it cannot be ${action === 'cancel' ? 'cancelled' : `${action}d`}.`,
+      `This request is ${correction.status}, so it cannot be ${verb}.`,
       'INVALID_STATE',
       409,
     );
@@ -146,32 +152,37 @@ export function nextStatus(correction, action, actor) {
       'FORBIDDEN',
       403,
     );
-  if (action !== 'cancel' && isInitiator)
+  // Approving or declining your own request would defeat the point. Making an approved one is fine:
+  // the Accountant General's approval is what counts.
+  if ((action === 'approve' || action === 'reject') && isInitiator)
     throw new CorrectionError('You cannot decide on your own request.', 'SELF_APPROVAL', 403);
   return target;
 }
 
-/** Which permission an action needs at the current stage. */
-export function permissionFor(correction, action) {
+/** Which permission an action needs. */
+export function permissionFor(_correction, action) {
   if (action === 'cancel') return 'correction:request';
-  if (action === 'escalate') return 'correction:review';
-  if (action === 'approve') return 'correction:approve';
-  return correction.status === 'escalated' ? 'correction:approve' : 'correction:review'; // reject
+  if (action === 'apply') return 'correction:apply';
+  return 'correction:approve'; // approve and reject are the Accountant General's alone
 }
 
-/** Who should hear about an event. Returns role-permissions to look up plus fixed account ids. */
+/** Who should hear about an event. Returns permissions to look up plus fixed account ids. */
 export function recipientsFor(event, correction) {
-  const accounts = new Set([String(correction.initiatedBy)]);
-  const permissions = [];
-  if (event === 'submitted') {
-    permissions.push('correction:review');
-  } else if (event === 'escalated') {
-    permissions.push('correction:approve');
-  } else if (event === 'applied' || event === 'rejected') {
-    permissions.push('correction:review', 'correction:approve');
+  const initiator = String(correction.initiatedBy);
+  switch (event) {
+    case 'submitted':
+      return { accounts: [], permissions: ['correction:approve'] };
+    case 'approved':
+      return { accounts: [initiator], permissions: ['correction:apply'] };
+    case 'applied':
+      return { accounts: [initiator], permissions: ['correction:approve', 'correction:apply'] };
+    case 'rejected':
+      return { accounts: [initiator], permissions: ['correction:apply'] };
+    case 'apply-failed':
+      return { accounts: [initiator], permissions: ['correction:approve', 'correction:apply'] };
+    default:
+      return { accounts: [initiator], permissions: [] };
   }
-  if (event === 'submitted') accounts.delete(String(correction.initiatedBy)); // they know
-  return { accounts: [...accounts], permissions };
 }
 
 export function eventMessage(event, { kind, parishName, by }) {
@@ -179,11 +190,11 @@ export function eventMessage(event, { kind, parishName, by }) {
   const where = parishName ? ` for ${parishName}` : '';
   switch (event) {
     case 'submitted':
-      return `${by ?? 'A user'} asked for a ${what}${where}. It waits for a financial admin to review.`;
-    case 'escalated':
-      return `A ${what}${where} was sent to the Accountant General for approval.`;
+      return `${by ?? 'A user'} asked for a ${what}${where}. It waits for the Accountant General.`;
+    case 'approved':
+      return `The Accountant General approved the ${what}${where}. A financial admin will now make it.`;
     case 'applied':
-      return `The ${what}${where} was approved and has been made.`;
+      return `The ${what}${where} has been made.`;
     case 'rejected':
       return `The ${what}${where} was not approved. The record is unchanged.`;
     case 'apply-failed':

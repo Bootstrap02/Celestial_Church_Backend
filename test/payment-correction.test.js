@@ -72,37 +72,52 @@ describe('what may be changed', () => {
 });
 
 describe('the approval path', () => {
-  const review = { status: 'review', initiatedBy: 'acc-priest' };
-  const escalated = { status: 'escalated', initiatedBy: 'acc-priest' };
-  it('goes review -> escalated -> applied', () => {
-    expect(nextStatus(review, 'escalate', admin)).toBe('escalated');
-    expect(nextStatus(escalated, 'approve', { id: 'acc-ag' })).toBe('applied');
+  const pending = { status: 'pending', initiatedBy: 'acc-priest' };
+  const approved = { status: 'approved', initiatedBy: 'acc-priest' };
+  const ag = { id: 'acc-ag' };
+  it('goes pending -> approved by the Accountant General -> applied by a financial admin', () => {
+    expect(nextStatus(pending, 'approve', ag)).toBe('approved');
+    expect(nextStatus(approved, 'apply', admin)).toBe('applied');
   });
-  it('cannot skip the review stage or decide twice', () => {
-    expect(() => nextStatus(review, 'approve', { id: 'acc-ag' })).toThrow(/cannot be/);
+  it('can never be made before it is approved, or decided twice', () => {
+    expect(() => nextStatus(pending, 'apply', admin)).toThrow(/cannot be made/);
+    expect(() => nextStatus({ status: 'applied', initiatedBy: 'x' }, 'approve', ag)).toThrow();
+    expect(() => nextStatus(approved, 'approve', ag)).toThrow();
+  });
+  it('the Accountant General may still decline after approving, before it is made', () => {
+    expect(nextStatus(approved, 'reject', ag)).toBe('rejected');
+  });
+  it('the initiator cannot approve or decline his own request, but can withdraw it while pending', () => {
+    expect(() => nextStatus(pending, 'approve', priest)).toThrow(/own request/);
+    expect(nextStatus(pending, 'cancel', priest)).toBe('cancelled');
+    expect(() => nextStatus(pending, 'cancel', admin)).toThrow(/Only the person/);
+    expect(() => nextStatus(approved, 'cancel', priest)).toThrow(/cannot be/);
+  });
+  it("a financial admin may make his own approved request, because the approval was the Accountant General's", () => {
+    expect(nextStatus({ status: 'approved', initiatedBy: 'acc-fin' }, 'apply', admin)).toBe(
+      'applied',
+    );
     expect(() =>
-      nextStatus({ status: 'applied', initiatedBy: 'x' }, 'approve', { id: 'y' }),
-    ).toThrow();
+      nextStatus({ status: 'pending', initiatedBy: 'acc-fin' }, 'approve', admin),
+    ).toThrow(/own request/);
   });
-  it('the initiator cannot decide on his own request, but can withdraw it', () => {
-    expect(() => nextStatus(escalated, 'approve', priest)).toThrow(/own request/);
-    expect(nextStatus(review, 'cancel', priest)).toBe('cancelled');
-    expect(() => nextStatus(review, 'cancel', admin)).toThrow(/Only the person/);
-  });
-  it('needs the right permission at each stage', () => {
-    expect(permissionFor(review, 'escalate')).toBe('correction:review');
-    expect(permissionFor(escalated, 'approve')).toBe('correction:approve');
-    expect(permissionFor(review, 'reject')).toBe('correction:review');
-    expect(permissionFor(escalated, 'reject')).toBe('correction:approve');
+  it('needs the right permission for each action', () => {
+    expect(permissionFor(pending, 'approve')).toBe('correction:approve');
+    expect(permissionFor(pending, 'reject')).toBe('correction:approve');
+    expect(permissionFor(approved, 'apply')).toBe('correction:apply');
+    expect(permissionFor(pending, 'cancel')).toBe('correction:request');
   });
   it('tells the right people', () => {
-    expect(recipientsFor('submitted', review)).toEqual({
+    expect(recipientsFor('submitted', pending)).toEqual({
       accounts: [],
-      permissions: ['correction:review'],
+      permissions: ['correction:approve'],
     });
-    expect(recipientsFor('escalated', escalated).permissions).toEqual(['correction:approve']);
-    const done = recipientsFor('applied', escalated);
+    expect(recipientsFor('approved', approved)).toEqual({
+      accounts: ['acc-priest'],
+      permissions: ['correction:apply'],
+    });
+    const done = recipientsFor('applied', approved);
     expect(done.accounts).toEqual(['acc-priest']);
-    expect(done.permissions).toEqual(['correction:review', 'correction:approve']);
+    expect(done.permissions).toEqual(['correction:approve', 'correction:apply']);
   });
 });

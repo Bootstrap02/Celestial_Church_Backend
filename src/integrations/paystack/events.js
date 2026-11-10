@@ -80,6 +80,7 @@ export function parseTransferEvent(event) {
     reference,
     status: map[event.event],
     transferCode: data.transfer_code ?? null,
+    amountKobo: Number.isInteger(data.amount) ? data.amount : null,
     reason: String(data.reason ?? data.message ?? '').slice(0, 300),
   };
 }

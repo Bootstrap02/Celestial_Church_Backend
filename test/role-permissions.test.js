@@ -214,12 +214,12 @@ describe('Paystack permissions', () => {
 });
 
 describe('correction permissions', () => {
-  it('priests may ask; financial admins review; only the Accountant General approves', () => {
-    expect(permissionsForRole('parish-priest')).toContain('correction:request');
-    expect(permissionsForRole('financial-admin')).toContain('correction:review');
-    expect(permissionsForRole('financial-admin')).not.toContain('correction:approve');
+  it('only the Accountant General approves; financial admins can make approved corrections but never approve', () => {
     expect(permissionsForRole('accountant-general')).toContain('correction:approve');
-    expect(permissionsForRole('user-admin')).not.toContain('correction:request');
-    expect(permissionsForRole('super-admin')).not.toContain('correction:review');
+    expect(permissionsForRole('accountant-general')).toContain('correction:apply');
+    expect(permissionsForRole('financial-admin')).toContain('correction:apply');
+    expect(permissionsForRole('financial-admin')).not.toContain('correction:approve');
+    expect(permissionsForRole('parish-priest')).toContain('correction:request');
+    expect(permissionsForRole('parish-priest')).not.toContain('correction:apply');
   });
 });

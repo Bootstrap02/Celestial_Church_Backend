@@ -39,10 +39,10 @@ const anyOf =
     });
   };
 
-// People with only `correction:request` see their own requests; reviewers and approvers see all.
+// People with only `correction:request` see their own requests; the Accountant General and financial admins see all.
 router.get(
   '/',
-  anyOf('correction:request', 'correction:review', 'correction:approve'),
+  anyOf('correction:request', 'correction:view', 'correction:approve', 'correction:apply'),
   validateRequest(correctionQuerySchema, 'query'),
   send(
     (request) => listCorrections(request.user, request.validatedQuery),
@@ -58,12 +58,12 @@ router.post(
     (request) =>
       submitCorrection(request.body, request.user).then((correction) => ({ correction })),
     201,
-    'Correction requested. A financial admin will review it.',
+    'Correction requested. It now waits for the Accountant General.',
   ),
 );
 
 // The permission each action needs depends on the stage, and is checked in the service.
-for (const action of ['escalate', 'approve', 'reject', 'cancel']) {
+for (const action of ['approve', 'reject', 'apply', 'cancel']) {
   router.post(
     `/:id/${action}`,
     validateRequest(decisionSchema),

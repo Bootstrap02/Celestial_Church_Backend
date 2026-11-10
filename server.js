@@ -6,6 +6,7 @@ import { connectDatabase, disconnectDatabase } from './src/config/database.js';
 import { closeRedis, connectRedis } from './src/config/redis.js';
 import { createLogger } from './src/config/logger.js';
 import { startWorkers, stopWorkers } from './src/workers/index.js';
+import { startScheduler, stopScheduler } from './src/services/payout-scheduler.service.js';
 
 const logger = createLogger();
 const server = createServer(app);
@@ -24,6 +25,7 @@ async function shutdown(signal) {
 
   server.close(async (error) => {
     if (error) logger.error({ err: error }, 'HTTP server close failed');
+    stopScheduler();
     await Promise.allSettled([stopWorkers(), closeRedis(), disconnectDatabase()]);
     clearTimeout(forceExit);
     process.exit(error ? 1 : 0);
@@ -42,6 +44,7 @@ try {
       logger.error({ err: error }, 'Worker startup failed; API remains available in degraded mode');
     }
   }
+  if (env.SCHEDULER_ENABLED) startScheduler();
   server.listen(env.PORT, () => {
     logger.info({ port: env.PORT, environment: env.NODE_ENV }, 'Server is running successfully.');
   });

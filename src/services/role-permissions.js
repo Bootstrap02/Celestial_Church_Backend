@@ -61,8 +61,9 @@ export const ROLE_PERMISSIONS = Object.freeze({
   // Earners: see own earnings plus the officers (and their payments) beneath them.
   archdiocese: [...FIELD_OFFICER_EARNER],
   superintendent: [...FIELD_OFFICER_EARNER],
-  'general-superintendent': [...FIELD_OFFICER_EARNER],
-  'regional-head': [...FIELD_OFFICER_EARNER],
+  // Only these two may call a payment (levy:create); a general superintendent's call needs his regional head's approval.
+  'general-superintendent': [...FIELD_OFFICER_EARNER, 'levy:create'],
+  'regional-head': [...FIELD_OFFICER_EARNER, 'levy:create'],
 
   // People, structure and login records only. No financial access at all.
   'user-admin': [
@@ -81,7 +82,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'audit:read:user',
   ],
 
-  // Financial records only. Can raise correction requests but cannot apply them.
+  // Financial records only. Makes corrections ONLY after the Accountant General has approved them.
   'financial-admin': [
     'self:read',
     'finance:read',
@@ -93,7 +94,8 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'payout:prepare',
     'account:provision',
     'correction:request',
-    'correction:review',
+    'correction:view',
+    'correction:apply',
     'audit:read:finance',
   ],
 
@@ -113,8 +115,9 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'payout:send',
     'account:provision',
     'correction:request',
-    'correction:review',
+    'correction:view',
     'correction:approve',
+    'correction:apply',
     'audit:read:finance',
   ],
 
