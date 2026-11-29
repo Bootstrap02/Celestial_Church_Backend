@@ -21,15 +21,17 @@ export function transferReference(batchId, personId) {
  * @param batch     { id, status, lines:[{personId, earnedKobo}] }
  * @param people    Map personId -> { hasBankAccount: boolean }
  * @param existing  Map personId -> status of a transfer already made for this batch
- * @returns {{toSend, skippedNoBank, alreadyDone, inFlight}}
+ * @param retryFailed  false (default): a failed/reversed transfer is NOT sent again, it waits for a person
+ *                  (the scheduler must never retry by itself). true: only for the Accountant General's "Try again".
+ * @returns {{toSend, skippedNoBank, alreadyDone, inFlight, needsAttention}}
  */
-export function planTransfers({ batch, people, existing = new Map() }) {
-  if (batch.status !== 'approved')
-    throw new TransferPlanError('Only an approved payout can be sent.', 'NOT_APPROVED');
+export function planTransfers({ batch, people, existing = new Map(), retryFailed = false }) {
+  if (batch.status !== 'approved') throw new TransferPlanError('Only an approved payout can be sent.', 'NOT_APPROVED');
   const toSend = [];
   const skippedNoBank = [];
   const alreadyDone = [];
   const inFlight = [];
+  const needsAttention = [];
   for (const line of batch.lines) {
     const status = existing.get(line.personId);
     if (status === 'success') {
@@ -38,6 +40,10 @@ export function planTransfers({ batch, people, existing = new Map() }) {
     }
     if (status === 'pending' || status === 'processing') {
       inFlight.push(line.personId);
+      continue;
+    }
+    if ((status === 'failed' || status === 'reversed') && !retryFailed) {
+      needsAttention.push(line.personId);
       continue;
     }
     if (!people.get(line.personId)?.hasBankAccount) {
@@ -51,7 +57,7 @@ export function planTransfers({ batch, people, existing = new Map() }) {
       retry: status === 'failed' || status === 'reversed',
     });
   }
-  return { toSend, skippedNoBank, alreadyDone, inFlight };
+  return { toSend, skippedNoBank, alreadyDone, inFlight, needsAttention };
 }
 
 /** Summary shown to the Accountant General after a send. */

@@ -4,17 +4,19 @@
  * the money is paid to the person who called it and is confirmed by hand. It has nothing to do
  * with the central account or the earnings shares.
  *
- * Owner's rules (2026-11-09):
- *  - ONLY a regional head or a general superintendent may call a payment.
- *  - A general superintendent's call must be approved by his regional head first. A regional
- *    head's call needs no approval.
- *  - The payers are the parishes under the unit he heads. He sets the title, the reason and the amount.
+ * Owner's rules (2026-11-09, extended 2026-11-16):
+ *  - ONLY a superintendent, a general superintendent or a regional head may call a payment.
+ *  - A regional head's call needs no approval. A general superintendent's or superintendent's call
+ *    must be approved by the officer above him (the nearest one in post: his general superintendent,
+ *    else his regional head).
+ *  - The payers are the parishes under the unit he heads; their priests are told. He sets the title,
+ *    the reason, the amount and where the money is to be paid.
  *  - Each parish's priest tells the caller he has paid (with a reference or receipt link); the
  *    caller CONFIRMS it, or declines it with a reason. He may also record cash he received himself.
  *
- * Standing payments (Thanksgiving for adults, Thanksgiving for children, Christmas) are NOT built
- * yet: where their money goes (the regional head's account or the central account) is waiting for
- * the church's confirmation. `kind` is here so they can be added without changing records.
+ * Standing payments (Thanksgiving for adults, Thanksgiving for children, Christmas) use this same
+ * manual flow, with a ready-made title. The caller states WHERE to pay (`payTo`). Whether the church
+ * will later route them to the central account instead is still to be confirmed.
  */
 import { descendantIds, isCurrent } from './hierarchy.js';
 
@@ -27,58 +29,61 @@ export class LevyError extends Error {
   }
 }
 
-export const LEVY_KINDS = Object.freeze(['called']);
-export const LEVY_STATUSES = Object.freeze([
-  'awaiting-approval',
-  'open',
-  'declined',
-  'closed',
-  'cancelled',
-]);
+export const LEVY_KINDS = Object.freeze(['called', 'thanksgiving-adult', 'thanksgiving-children', 'christmas']);
+export const LEVY_KIND_LABELS = Object.freeze({
+  called: 'Called payment',
+  'thanksgiving-adult': 'Thanksgiving (adults)',
+  'thanksgiving-children': 'Thanksgiving (children)',
+  christmas: 'Christmas',
+});
+export const LEVY_STATUSES = Object.freeze(['awaiting-approval', 'open', 'declined', 'closed', 'cancelled']);
 export const ENTRY_STATUSES = Object.freeze(['owing', 'submitted', 'confirmed', 'declined']);
 
 /** Which positions may call a payment, and over which kind of unit. */
 export const CALLING_POSITIONS = Object.freeze({
-  'regional-head': 'region',
+  superintendent: 'superintendency',
   'general-superintendent': 'general-superintendency',
+  'regional-head': 'region',
 });
 
 const norm = (id) => String(id);
 
-/** Units this person currently heads as a regional head or general superintendent. */
+/** Units this person currently heads as a superintendent, general superintendent or regional head. */
 export function callableUnits({ units, appointments, personId, date = new Date() }) {
   const byId = new Map(units.map((unit) => [norm(unit.id), unit]));
   return appointments
-    .filter(
-      (item) =>
-        norm(item.personId) === norm(personId) &&
-        isCurrent(item, date) &&
-        CALLING_POSITIONS[item.position],
-    )
+    .filter((item) => norm(item.personId) === norm(personId) && isCurrent(item, date) && CALLING_POSITIONS[item.position])
     .map((item) => ({ unit: byId.get(norm(item.unitId)), position: item.position }))
     .filter((entry) => entry.unit && entry.unit.type === CALLING_POSITIONS[entry.position])
     .map((entry) => ({
       unitId: norm(entry.unit.id),
       unitName: entry.unit.name ?? '',
       position: entry.position,
-      needsApproval: entry.position === 'general-superintendent',
+      needsApproval: entry.position !== 'regional-head',
     }));
 }
 
-/** The regional head who must approve a general superintendent's call (null when that post is vacant). */
-export function approverOf({ units, appointments, unitId, date = new Date() }) {
+/**
+ * Who must approve a call by someone below the regional head: the nearest officer above him that is in
+ * post (a superintendent's general superintendent, else the regional head; a general superintendent's
+ * regional head). Never the caller himself. Null when nobody above is in post.
+ */
+export function approverOf({ units, appointments, unitId, callerPersonId = null, date = new Date() }) {
   const byId = new Map(units.map((unit) => [norm(unit.id), unit]));
   let cursor = byId.get(norm(unitId));
-  while (cursor && cursor.type !== 'region')
+  const wanted = [];
+  while (cursor) {
     cursor = cursor.parentId ? byId.get(norm(cursor.parentId)) : undefined;
-  if (!cursor) return null;
-  const holder = appointments.find(
-    (item) =>
-      norm(item.unitId) === norm(cursor.id) &&
-      item.position === 'regional-head' &&
-      isCurrent(item, date),
-  );
-  return holder ? norm(holder.personId) : null;
+    if (cursor && (cursor.type === 'general-superintendency' || cursor.type === 'region')) wanted.push(cursor);
+  }
+  const start = byId.get(norm(unitId));
+  const levels = start ? wanted.filter((unit) => unit.type !== start.type) : [];
+  for (const unit of levels) {
+    const position = unit.type === 'region' ? 'regional-head' : 'general-superintendent';
+    const holder = appointments.find((item) => norm(item.unitId) === norm(unit.id) && item.position === position && isCurrent(item, date));
+    if (holder && norm(holder.personId) !== norm(callerPersonId)) return norm(holder.personId);
+  }
+  return null;
 }
 
 /**
@@ -86,104 +91,91 @@ export function approverOf({ units, appointments, unitId, date = new Date() }) {
  * by the caller himself is left out (he cannot pay himself).
  */
 export function scopeParishes({ units, appointments, unitId, callerPersonId, date = new Date() }) {
-  const parishes = new Map(
-    units.filter((unit) => unit.type === 'parish').map((unit) => [norm(unit.id), unit]),
-  );
+  const parishes = new Map(units.filter((unit) => unit.type === 'parish').map((unit) => [norm(unit.id), unit]));
   const result = [];
   for (const id of descendantIds(units, unitId)) {
     const parish = parishes.get(norm(id));
     if (!parish) continue;
-    const priest = appointments.find(
-      (item) =>
-        norm(item.unitId) === norm(id) && item.position === 'priest' && isCurrent(item, date),
-    );
+    const priest = appointments.find((item) => norm(item.unitId) === norm(id) && item.position === 'priest' && isCurrent(item, date));
     if (!priest || norm(priest.personId) === norm(callerPersonId)) continue;
-    result.push({
-      parishId: norm(id),
-      parishName: parish.name ?? '',
-      payerPersonId: norm(priest.personId),
-    });
+    result.push({ parishId: norm(id), parishName: parish.name ?? '', payerPersonId: norm(priest.personId) });
   }
   return result.sort((a, b) => a.parishName.localeCompare(b.parishName));
 }
 
-export function validateLevyInput(input) {
-  const title = String(input?.title ?? '').trim();
+export function validateLevyInput(input, now = new Date()) {
+  const kind = input?.kind ?? 'called';
+  if (!LEVY_KINDS.includes(kind)) throw new LevyError('Unknown kind of payment.');
+  let title = String(input?.title ?? '').trim();
+  // The standing payments come with a ready-made title (the caller may still change it).
+  if (!title && kind !== 'called') title = `${LEVY_KIND_LABELS[kind]} ${now.getUTCFullYear()}`;
   const reason = String(input?.reason ?? '').trim();
-  if (title.length < 3 || title.length > 120)
-    throw new LevyError(
-      'Give the payment a title of 3 to 120 characters, for example "Christmas offering".',
-    );
-  if (reason.length > 1000)
-    throw new LevyError('The reason is too long (1000 characters at most).');
-  if (!Number.isInteger(input?.amountKobo) || input.amountKobo < 100)
-    throw new LevyError('The amount must be at least ₦1.');
+  const payTo = String(input?.payTo ?? '').trim();
+  if (title.length < 3 || title.length > 120) throw new LevyError('Give the payment a title of 3 to 120 characters, for example "Christmas offering".');
+  if (reason.length > 1000) throw new LevyError('The reason is too long (1000 characters at most).');
+  if (payTo.length < 5 || payTo.length > 300) throw new LevyError('Say where the money is to be paid (bank, account name and number, or who to give it to), 5 to 300 characters.', 'PAY_TO_REQUIRED');
+  if (!Number.isInteger(input?.amountKobo) || input.amountKobo < 100) throw new LevyError('The amount must be at least ₦1.');
   if (input.amountKobo > 100_000_000_00) throw new LevyError('That amount is too large.');
   let dueDate = null;
   if (input.dueDate) {
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(String(input.dueDate)) ||
-      Number.isNaN(Date.parse(`${input.dueDate}T00:00:00Z`))
-    )
-      throw new LevyError('The due date must look like 2026-12-20.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(input.dueDate)) || Number.isNaN(Date.parse(`${input.dueDate}T00:00:00Z`))) throw new LevyError('The due date must look like 2026-12-20.');
     dueDate = String(input.dueDate);
   }
-  return { title, reason, amountKobo: input.amountKobo, dueDate };
+  return { kind, title, reason, payTo, amountKobo: input.amountKobo, dueDate };
 }
 
-/** A regional head's call opens at once; a general superintendent's waits for his regional head. */
-export const initialStatus = (position) =>
-  position === 'general-superintendent' ? 'awaiting-approval' : 'open';
+const RECEIPT_TYPES = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47], 'image/webp': [0x52, 0x49, 0x46, 0x46] };
+export const MAX_RECEIPT_BYTES = 700_000;
 
-/** Only the regional head above (not the Pastor, not the Accountant General) approves a general superintendent's call. */
+/**
+ * Checks a receipt picture sent as a data URL (the screen shrinks photos before sending).
+ * Only real JPEG, PNG or WebP bytes of at most ~700 KB are accepted.
+ */
+export function parseReceiptImage(dataUrl) {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl ?? ''));
+  if (!match) throw new LevyError('The receipt must be a JPEG, PNG or WebP picture.', 'INVALID_RECEIPT_IMAGE');
+  const [, mime, data] = match;
+  const bytes = Math.floor((data.length * 3) / 4) - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+  if (bytes > MAX_RECEIPT_BYTES) throw new LevyError('That picture is too large. Use a smaller picture.', 'RECEIPT_TOO_LARGE');
+  const head = atob(data.slice(0, 16));
+  const magic = RECEIPT_TYPES[mime];
+  if (!magic.every((value, index) => head.charCodeAt(index) === value)) throw new LevyError('The file is not really that kind of picture.', 'INVALID_RECEIPT_IMAGE');
+  return { mime, bytes };
+}
+
+/** A stable receipt number for a confirmed payment, e.g. CP-1A2B3C-004. */
+export const receiptNumber = (levyId, index) => `CP-${String(levyId).slice(-6).toUpperCase()}-${String(index + 1).padStart(3, '0')}`;
+
+/** A regional head's call opens at once; anyone below him waits for the officer above. */
+export const initialStatus = (position) => (position === 'regional-head' ? 'open' : 'awaiting-approval');
+
+/** Only the officer above (not the Pastor, not the Accountant General) approves the call. */
 export function assertCanDecideCall({ levy, actorPersonId }) {
-  if (levy.status !== 'awaiting-approval')
-    throw new LevyError('This call has already been decided.', 'ALREADY_DECIDED', 409);
+  if (levy.status !== 'awaiting-approval') throw new LevyError('This call has already been decided.', 'ALREADY_DECIDED', 409);
   if (!levy.approverPersonId || norm(levy.approverPersonId) !== norm(actorPersonId)) {
-    throw new LevyError('Only the regional head can approve this call.', 'NOT_APPROVER', 403);
+    throw new LevyError('Only the officer above you who must approve this call can decide it.', 'NOT_APPROVER', 403);
   }
 }
 
 export function assertCaller({ levy, actorPersonId }) {
-  if (norm(levy.createdByPersonId) !== norm(actorPersonId))
-    throw new LevyError('Only the person who called this payment can do that.', 'NOT_CALLER', 403);
+  if (norm(levy.createdByPersonId) !== norm(actorPersonId)) throw new LevyError('Only the person who called this payment can do that.', 'NOT_CALLER', 403);
 }
 
 function assertOpen(levy) {
-  if (levy.status !== 'open')
-    throw new LevyError('This call is not open for payments.', 'LEVY_NOT_OPEN', 409);
+  if (levy.status !== 'open') throw new LevyError('This call is not open for payments.', 'LEVY_NOT_OPEN', 409);
 }
 
 /** The priest of the parish says he has paid. */
-export function submitEntry({
-  levy,
-  entry,
-  actorPersonId,
-  reference = '',
-  receiptUrl = '',
-  note = '',
-}) {
+export function submitEntry({ levy, entry, actorPersonId, reference = '', receiptUrl = '', note = '' }) {
   assertOpen(levy);
-  if (norm(entry.payerPersonId) !== norm(actorPersonId))
-    throw new LevyError("Only this parish's priest can report its payment.", 'NOT_PAYER', 403);
-  if (!['owing', 'declined'].includes(entry.status))
-    throw new LevyError('This payment is already reported or confirmed.', 'ENTRY_LOCKED', 409);
+  if (norm(entry.payerPersonId) !== norm(actorPersonId)) throw new LevyError('Only this parish\'s priest can report its payment.', 'NOT_PAYER', 403);
+  if (!['owing', 'declined'].includes(entry.status)) throw new LevyError('This payment is already reported or confirmed.', 'ENTRY_LOCKED', 409);
   const ref = String(reference).trim();
   const url = String(receiptUrl).trim();
-  if (!ref && !url)
-    throw new LevyError(
-      'Give the payment reference or a link to the receipt picture.',
-      'RECEIPT_REQUIRED',
-    );
+  if (!ref && !url) throw new LevyError('Give the payment reference or a link to the receipt picture.', 'RECEIPT_REQUIRED');
   if (ref.length > 120) throw new LevyError('The reference is too long.');
-  if (url && !/^https:\/\/\S+$/i.test(url))
-    throw new LevyError('The receipt link must start with https://', 'INVALID_RECEIPT');
-  return {
-    status: 'submitted',
-    reference: ref,
-    receiptUrl: url,
-    note: String(note).trim().slice(0, 500),
-  };
+  if (url && !/^https:\/\/\S+$/i.test(url)) throw new LevyError('The receipt link must start with https://', 'INVALID_RECEIPT');
+  return { status: 'submitted', reference: ref, receiptUrl: url, note: String(note).trim().slice(0, 500) };
 }
 
 /** The caller confirms or declines a reported payment. */
@@ -191,35 +183,18 @@ export function decideEntry({ levy, entry, action, actorPersonId, note = '' }) {
   assertOpen(levy);
   assertCaller({ levy, actorPersonId });
   if (!['confirm', 'decline'].includes(action)) throw new LevyError('Unknown action.');
-  if (entry.status !== 'submitted')
-    throw new LevyError(
-      'Only a reported payment can be confirmed or declined.',
-      'NOT_SUBMITTED',
-      409,
-    );
+  if (entry.status !== 'submitted') throw new LevyError('Only a reported payment can be confirmed or declined.', 'NOT_SUBMITTED', 409);
   const text = String(note).trim();
-  if (action === 'decline' && !text)
-    throw new LevyError(
-      'Say why you are declining it, so the priest can put it right.',
-      'NOTE_REQUIRED',
-    );
-  return {
-    status: action === 'confirm' ? 'confirmed' : 'declined',
-    decisionNote: text.slice(0, 500),
-  };
+  if (action === 'decline' && !text) throw new LevyError('Say why you are declining it, so the priest can put it right.', 'NOTE_REQUIRED');
+  return { status: action === 'confirm' ? 'confirmed' : 'declined', decisionNote: text.slice(0, 500) };
 }
 
 /** The caller records money he received himself (cash, or a transfer the priest never reported). */
 export function recordReceived({ levy, entry, actorPersonId, note = '' }) {
   assertOpen(levy);
   assertCaller({ levy, actorPersonId });
-  if (entry.status === 'confirmed')
-    throw new LevyError('This payment is already confirmed.', 'ENTRY_LOCKED', 409);
-  return {
-    status: 'confirmed',
-    decisionNote:
-      String(note).trim().slice(0, 500) || 'Recorded by the person who called the payment.',
-  };
+  if (entry.status === 'confirmed') throw new LevyError('This payment is already confirmed.', 'ENTRY_LOCKED', 409);
+  return { status: 'confirmed', decisionNote: String(note).trim().slice(0, 500) || 'Recorded by the person who called the payment.' };
 }
 
 export function summariseLevy(levy) {
@@ -238,10 +213,7 @@ export function summariseLevy(levy) {
 /** A priest sees only his own parishes' lines; the caller, the approver and the Pastor see all. */
 export function visibleEntries({ levy, actorPersonId, seesAll = false }) {
   const mine = norm(actorPersonId);
-  const privileged =
-    seesAll ||
-    norm(levy.createdByPersonId) === mine ||
-    (levy.approverPersonId && norm(levy.approverPersonId) === mine);
+  const privileged = seesAll || norm(levy.createdByPersonId) === mine || (levy.approverPersonId && norm(levy.approverPersonId) === mine);
   if (privileged) return levy.entries;
   // A priest hears about a call only once it is open (not while it waits for approval, or after a decline).
   if (!['open', 'closed'].includes(levy.status)) return [];
@@ -249,10 +221,7 @@ export function visibleEntries({ levy, actorPersonId, seesAll = false }) {
 }
 
 export function isInvolved({ levy, actorPersonId, seesAll = false }) {
-  return (
-    visibleEntries({ levy, actorPersonId, seesAll }).length > 0 ||
-    seesAll ||
-    norm(levy.createdByPersonId) === norm(actorPersonId) ||
-    Boolean(levy.approverPersonId && norm(levy.approverPersonId) === norm(actorPersonId))
-  );
+  return visibleEntries({ levy, actorPersonId, seesAll }).length > 0 || seesAll
+    || norm(levy.createdByPersonId) === norm(actorPersonId)
+    || Boolean(levy.approverPersonId && norm(levy.approverPersonId) === norm(actorPersonId));
 }

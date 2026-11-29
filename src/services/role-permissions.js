@@ -60,8 +60,8 @@ export const ROLE_PERMISSIONS = Object.freeze({
   'parish-priest': [...FIELD_OFFICER_BASE],
   // Earners: see own earnings plus the officers (and their payments) beneath them.
   archdiocese: [...FIELD_OFFICER_EARNER],
-  superintendent: [...FIELD_OFFICER_EARNER],
-  // Only these two may call a payment (levy:create); a general superintendent's call needs his regional head's approval.
+  superintendent: [...FIELD_OFFICER_EARNER, 'levy:create'],
+  // Superintendent, general superintendent and regional head may call a payment (levy:create); a regional head's call opens at once, the others need the officer above to approve.
   'general-superintendent': [...FIELD_OFFICER_EARNER, 'levy:create'],
   'regional-head': [...FIELD_OFFICER_EARNER, 'levy:create'],
 
@@ -165,8 +165,7 @@ export function permissionsForRole(role) {
 
 /** A person may hold several roles. `roles` wins; the single `role` field is the fallback. */
 export function rolesOf(subject) {
-  const list =
-    Array.isArray(subject?.roles) && subject.roles.length ? subject.roles : [subject?.role];
+  const list = Array.isArray(subject?.roles) && subject.roles.length ? subject.roles : [subject?.role];
   return [...new Set(list.filter(Boolean).map(normalizeRole))];
 }
 

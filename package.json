@@ -8,7 +8,8 @@
     "start": "node server.js",
     "build": "node --check server.js && node --check src/app.js",
     "test": "vitest run",
-    "create-first-admin": "node scripts/create-first-admin.js"
+    "create-first-admin": "node scripts/create-first-admin.js",
+    "smoke-test": "node scripts/smoke-test.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
