@@ -18,9 +18,9 @@ export async function connectDatabase() {
 
   try {
     await mongoose.connect(env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 5000,
-    });
+  serverSelectionTimeoutMS: 30000,
+  socketTimeoutMS: 45000,
+});
   } catch (error) {
     logger.error(
       { err: error },
