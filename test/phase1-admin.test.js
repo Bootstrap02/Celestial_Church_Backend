@@ -81,11 +81,24 @@ describe('Phase 1 administration (mocked model tests)', () => {
     expect(result.pagination).toMatchObject({ page: 1, limit: 10, total: 1 });
     expect(personFind).toHaveBeenCalledWith(
       expect.objectContaining({
-        $or: expect.arrayContaining([
-          expect.objectContaining({ firstName: expect.objectContaining({ $regex: 'a\\.\\*' }) }),
-        ]),
+        $and: [
+          {
+            $or: expect.arrayContaining([
+              expect.objectContaining({ firstName: expect.objectContaining({ $regex: 'a\\.\\*' }) }),
+            ]),
+          },
+        ],
       }),
     );
+
+    // Several words: every word must match somewhere, in any order ("ada ok" finds Ada Okafor).
+    personFind.mockReturnValueOnce({
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([]),
+    });
+    await listPeople({ q: '  ada   ok ', page: 1, limit: 10 });
+    expect(personFind.mock.calls.at(-1)[0].$and).toHaveLength(2);
     await expect(createPerson({ firstName: '', lastName: 'Aina' })).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
       status: 400,

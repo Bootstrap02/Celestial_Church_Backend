@@ -40,7 +40,7 @@ export function buildPaymentRecord({
     parishId: String(parishId),
     payerPersonId: payer ? String(payer.personId) : null,
     amountKobo,
-    // What the priest's income is taken to be. A figure for reports, never a verified one.
+    // What the shepherd's income is taken to be. A figure for reports, never a verified one.
     estimatedIncomeKobo: estimateGrossIncome(amountKobo, rule.submissionRateBp, rule.rounding),
     paidAt: new Date(paidAt),
     // Earnings are credited in the month the money arrived (`period`); `coversPeriod` is the month it settles.

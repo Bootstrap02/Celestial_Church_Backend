@@ -49,6 +49,34 @@ function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * Search words typed by a person: every word must be found in the first name, middle name, last name,
+ * email or phone (in any order), so "ada ok" and "okafor ada" both find Ada Okafor.
+ * Returns a MongoDB filter, or null when nothing was typed.
+ */
+export function personSearchFilter(q) {
+  const words = String(q ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 6);
+  if (words.length === 0) return null;
+  return {
+    $and: words.map((word) => {
+      const query = escapeRegex(word.slice(0, 100));
+      return {
+        $or: [
+          { firstName: { $regex: query, $options: 'i' } },
+          { middleName: { $regex: query, $options: 'i' } },
+          { lastName: { $regex: query, $options: 'i' } },
+          { email: { $regex: query, $options: 'i' } },
+          { phone: { $regex: query, $options: 'i' } },
+        ],
+      };
+    }),
+  };
+}
+
 export async function listPeople({ q = '', status, limit = 50, page = 1 } = {}) {
   ensureDatabaseReady();
 
@@ -57,16 +85,8 @@ export async function listPeople({ q = '', status, limit = 50, page = 1 } = {}) 
 
   const filter = {};
   if (status) filter.status = status;
-  if (q) {
-    const query = escapeRegex(String(q).slice(0, 100));
-    filter.$or = [
-      { firstName: { $regex: query, $options: 'i' } },
-      { middleName: { $regex: query, $options: 'i' } },
-      { lastName: { $regex: query, $options: 'i' } },
-      { email: { $regex: query, $options: 'i' } },
-      { phone: { $regex: query, $options: 'i' } },
-    ];
-  }
+  const search = personSearchFilter(q);
+  if (search) Object.assign(filter, search);
 
   const total = await Person.countDocuments(filter);
   const results = await Person.find(filter)

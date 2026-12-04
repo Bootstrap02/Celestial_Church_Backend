@@ -84,7 +84,7 @@ export function chooseCoveredPeriod({ requested, unpaid, currentPeriod }) {
   return requested;
 }
 
-/** The invoice shown to a parish priest before he pays. */
+/** The invoice shown to a parish shepherd before he pays. */
 export function buildInvoice({ parishName, startPeriod, currentPeriod, payments }) {
   const unpaid = unpaidPeriods({ startPeriod, currentPeriod, payments });
   return {

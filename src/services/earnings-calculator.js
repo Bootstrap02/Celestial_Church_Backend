@@ -11,7 +11,7 @@ import {
  * output, so it can be tested alone and re-run later to reproduce an old calculation.
  *
  * Model (confirmed by the owner, 2026-11-06):
- *  - A parish priest pays an amount into the central account. He earns nothing from the system.
+ *  - A parish shepherd pays an amount into the central account. He earns nothing from the system.
  *  - Walking up the chain (archdiocese, superintendent, general superintendent, regional head),
  *    each level takes its percentage of the amount REMAINING after the level below it.
  *  - Whatever is left stays in the central account.
@@ -23,7 +23,7 @@ import {
  */
 
 /**
- * The priest's payment is treated as a share of his income. With a 50% submission rate,
+ * The shepherd's payment is treated as a share of his income. With a 50% submission rate,
  * paying 50,000 means an income of 100,000. Returned for display and reports only;
  * it is an estimate, never a verified figure.
  */

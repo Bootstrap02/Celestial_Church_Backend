@@ -22,7 +22,7 @@ const send =
     }
   };
 
-// Where a priest (or an officer, for the parishes beneath) pays. Not admin data, so only a login is needed.
+// Where a shepherd (or an officer, for the parishes beneath) pays. Not admin data, so only a login is needed.
 router.get(
   '/my-payment-account',
   authorize({ permissions: ['self:read'] }),

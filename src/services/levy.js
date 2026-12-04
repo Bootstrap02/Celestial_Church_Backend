@@ -9,9 +9,9 @@
  *  - A regional head's call needs no approval. A general superintendent's or superintendent's call
  *    must be approved by the officer above him (the nearest one in post: his general superintendent,
  *    else his regional head).
- *  - The payers are the parishes under the unit he heads; their priests are told. He sets the title,
+ *  - The payers are the parishes under the unit he heads; their shepherds are told. He sets the title,
  *    the reason, the amount and where the money is to be paid.
- *  - Each parish's priest tells the caller he has paid (with a reference or receipt link); the
+ *  - Each parish's shepherd tells the caller he has paid (with a reference or receipt link); the
  *    caller CONFIRMS it, or declines it with a reason. He may also record cash he received himself.
  *
  * Standing payments (Thanksgiving for adults, Thanksgiving for children, Christmas) use this same
@@ -87,7 +87,7 @@ export function approverOf({ units, appointments, unitId, callerPersonId = null,
 }
 
 /**
- * The parishes that must pay: every parish under the unit that has a priest in post. A parish run
+ * The parishes that must pay: every parish under the unit that has a shepherd in post. A parish run
  * by the caller himself is left out (he cannot pay himself).
  */
 export function scopeParishes({ units, appointments, unitId, callerPersonId, date = new Date() }) {
@@ -96,9 +96,9 @@ export function scopeParishes({ units, appointments, unitId, callerPersonId, dat
   for (const id of descendantIds(units, unitId)) {
     const parish = parishes.get(norm(id));
     if (!parish) continue;
-    const priest = appointments.find((item) => norm(item.unitId) === norm(id) && item.position === 'priest' && isCurrent(item, date));
-    if (!priest || norm(priest.personId) === norm(callerPersonId)) continue;
-    result.push({ parishId: norm(id), parishName: parish.name ?? '', payerPersonId: norm(priest.personId) });
+    const shepherd = appointments.find((item) => norm(item.unitId) === norm(id) && item.position === 'priest' && isCurrent(item, date));
+    if (!shepherd || norm(shepherd.personId) === norm(callerPersonId)) continue;
+    result.push({ parishId: norm(id), parishName: parish.name ?? '', payerPersonId: norm(shepherd.personId) });
   }
   return result.sort((a, b) => a.parishName.localeCompare(b.parishName));
 }
@@ -165,10 +165,10 @@ function assertOpen(levy) {
   if (levy.status !== 'open') throw new LevyError('This call is not open for payments.', 'LEVY_NOT_OPEN', 409);
 }
 
-/** The priest of the parish says he has paid. */
+/** The shepherd of the parish says he has paid. */
 export function submitEntry({ levy, entry, actorPersonId, reference = '', receiptUrl = '', note = '' }) {
   assertOpen(levy);
-  if (norm(entry.payerPersonId) !== norm(actorPersonId)) throw new LevyError('Only this parish\'s priest can report its payment.', 'NOT_PAYER', 403);
+  if (norm(entry.payerPersonId) !== norm(actorPersonId)) throw new LevyError('Only this parish\'s shepherd can report its payment.', 'NOT_PAYER', 403);
   if (!['owing', 'declined'].includes(entry.status)) throw new LevyError('This payment is already reported or confirmed.', 'ENTRY_LOCKED', 409);
   const ref = String(reference).trim();
   const url = String(receiptUrl).trim();
@@ -185,11 +185,11 @@ export function decideEntry({ levy, entry, action, actorPersonId, note = '' }) {
   if (!['confirm', 'decline'].includes(action)) throw new LevyError('Unknown action.');
   if (entry.status !== 'submitted') throw new LevyError('Only a reported payment can be confirmed or declined.', 'NOT_SUBMITTED', 409);
   const text = String(note).trim();
-  if (action === 'decline' && !text) throw new LevyError('Say why you are declining it, so the priest can put it right.', 'NOTE_REQUIRED');
+  if (action === 'decline' && !text) throw new LevyError('Say why you are declining it, so the shepherd can put it right.', 'NOTE_REQUIRED');
   return { status: action === 'confirm' ? 'confirmed' : 'declined', decisionNote: text.slice(0, 500) };
 }
 
-/** The caller records money he received himself (cash, or a transfer the priest never reported). */
+/** The caller records money he received himself (cash, or a transfer the shepherd never reported). */
 export function recordReceived({ levy, entry, actorPersonId, note = '' }) {
   assertOpen(levy);
   assertCaller({ levy, actorPersonId });
@@ -210,12 +210,12 @@ export function summariseLevy(levy) {
   };
 }
 
-/** A priest sees only his own parishes' lines; the caller, the approver and the Pastor see all. */
+/** A shepherd sees only his own parishes' lines; the caller, the approver and the Pastor see all. */
 export function visibleEntries({ levy, actorPersonId, seesAll = false }) {
   const mine = norm(actorPersonId);
   const privileged = seesAll || norm(levy.createdByPersonId) === mine || (levy.approverPersonId && norm(levy.approverPersonId) === mine);
   if (privileged) return levy.entries;
-  // A priest hears about a call only once it is open (not while it waits for approval, or after a decline).
+  // A shepherd hears about a call only once it is open (not while it waits for approval, or after a decline).
   if (!['open', 'closed'].includes(levy.status)) return [];
   return levy.entries.filter((entry) => norm(entry.payerPersonId) === mine);
 }

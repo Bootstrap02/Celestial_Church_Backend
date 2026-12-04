@@ -16,16 +16,16 @@ The system does the preparing and the sending. **You decide.** Nothing goes to P
 4. Look at the **Bank** column for each person.
    - _Bank confirmed_: fine.
    - _Bank not confirmed_: check the details with the person, then press **Confirm**.
-   - _No bank details_: they will NOT be paid until a user admin adds them. Chase this before the 8th.
-5. Look at the warnings (people the list could not place) and the **Parish record** screen for any parish that looks wrong. Search by priest or parish name to see its whole record.
+   - _No bank details_: they will NOT be paid until a user admin adds them. Chase this before the 15th.
+5. Look at the warnings (people the list could not place) and the **Parish record** screen for any parish that looks wrong. Search by shepherd or parish name to see its whole record.
 6. Open **Corrections** for any request still waiting for you. An approved correction after you approve the list makes the list go stale, so decide corrections first.
 7. Then press **Approve** (or **Reject** with a reason, and the list is prepared again).
    - If anything changed since you opened the list, approval is refused and you must reject and prepare again. This protects you from approving figures you did not see.
 
-## 8th, 8:00 a.m.: it goes out by itself
+## 15th, 8:00 a.m.: it goes out by itself
 
 - Approved lists start going to Paystack, **100 people every minute**. You can also press **Start sending now** after approving.
-- A list you have not approved is **never** sent, even on the 8th. If you approve late, it goes out within a minute of approval.
+- A list you have not approved is **never** sent, even on the 15th. If you approve late, it goes out within a minute of approval.
 - Paystack's transfer balance must hold enough money for the whole list.
 
 ## After sending: check the Failed transfers screen

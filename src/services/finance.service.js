@@ -280,7 +280,7 @@ export async function reversePayment(paymentId, { reason }, actor) {
 
 /**
  * Finance staff see every payment. Field officers see payments only for parishes under them
- * (a priest: his own parish), and only the lines that are their own earnings.
+ * (a shepherd: his own parish), and only the lines that are their own earnings.
  */
 export async function listPayments(actor, { period, parishId, page = 1, limit = 25 } = {}) {
   ensureDatabaseReady();
@@ -339,7 +339,7 @@ export async function listPayments(actor, { period, parishId, page = 1, limit = 
   };
 }
 
-/** Monthly earnings for the signed-in officer. Parish priests earn nothing, so theirs is empty. */
+/** Monthly earnings for the signed-in officer. Parish shepherds earn nothing, so theirs is empty. */
 export async function myEarnings(actor, { period } = {}) {
   ensureDatabaseReady();
   if (!actor.personId) return { items: [] };

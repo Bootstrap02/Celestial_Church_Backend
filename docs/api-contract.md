@@ -57,7 +57,7 @@ Levels, bottom to top: parish, archdiocese, superintendency, general-superintend
 | POST | /finance/payments | `payment:write`. `{parishId, amountKobo, paidAt, reference?, note?}`. Shares computed from the rule and the officers in post on `paidAt`; stored with a snapshot |
 | POST | /finance/payments/:id/reverse | `finance:edit` (Accountant General, Pastor). New opposite record, never an edit |
 | GET | /finance/payments | finance staff see all; officers see only parishes under them and only their own share line |
-| GET | /finance/earnings/me | `earning:read`; monthly totals. Parish priests earn nothing |
+| GET | /finance/earnings/me | `earning:read`; monthly totals. Parish shepherds earn nothing |
 
 ## Unpaid months (backlog)
 A parish owes a payment for every month from its `billingStartPeriod`. Nothing is stored for a missed month; it is worked out from payments.
@@ -89,7 +89,7 @@ Sending: only `approved` batches can be sent.
 The server prepares, audits and sends on a fixed monthly timetable (Nigerian time). **A list that the Accountant General has not audited and approved is never sent**, by the scheduler or by hand; approval is re-checked from the database before every group.
 - 1st: the list for the month that just ended is prepared automatically (`automatic: true`), and kept current while it is still `pending`.
 - 6th-7th: the Accountant General audits and approves (or rejects).
-- 8th, 08:00: an approved list goes to Paystack as bulk transfers, 100 people per call, one call per minute (`PAYOUT_*` env settings).
+- 15th, 08:00: an approved list goes to Paystack as bulk transfers, 100 people per call, one call per minute (`PAYOUT_*` env settings).
 | Method | Path | Permission / notes |
 |---|---|---|
 | GET | /payouts/schedule | `payout:read`; timetable, `stage` per list, send progress, `sendingEnabled`, `mode` |
@@ -97,7 +97,7 @@ The server prepares, audits and sends on a fixed monthly timetable (Nigerian tim
 | GET | /payouts/problems?period=2026-10 | `payout:read`; `failed` (failed/reversed/stuck, with `reason`, `attempts`) and `noBank` (approved but no confirmed bank details) |
 | POST | /payouts/transfers/:id/retry | `payout:send`; only failed/reversed; new `-rN` reference; never retries an unknown outcome |
 | POST | /scheduler/tick | header `x-cron-secret` = `CRON_SECRET`; for an outside timer to wake a sleeping host. 401 if unset/wrong |
-| GET | /finance/parishes/search?q= | `finance:read`; by priest name, parish name or code |
+| GET | /finance/parishes/search?q= | `finance:read`; by shepherd name, parish name or code |
 | GET | /finance/parishes/:id/record(.xlsx) | `finance:read`; totals, shares by level, months, unpaid months, every ledger row incl. reversals/corrections |
 Each payout line also carries `bank` (`confirmed|unconfirmed|missing`), and each payout `automatic`, `dueAt`, `stage`, `sending`.
 
@@ -106,31 +106,31 @@ A superintendent, general superintendent or regional head calls the parishes und
 | Method | Path | Who / notes |
 |---|---|---|
 | GET | /levies/options | the units this person may call a payment for (empty for everyone else) |
-| GET | /levies | calls the person called, must approve, or must pay. A priest sees only his own parish's line |
+| GET | /levies | calls the person called, must approve, or must pay. A shepherd sees only his own parish's line |
 | POST | /levies | `levy:create` AND heading a superintendency, general superintendency or region; `{kind?, title, reason?, payTo, amountKobo, dueDate?, unitId}`. A regional head's call opens at once; anyone below waits (`awaiting-approval`) |
 | POST | /levies/:id/approve, /decline | only the officer above who must approve (a superintendent's general superintendent, else his regional head; a general superintendent's regional head), never the Pastor or the Accountant General; decline needs `note` |
-| POST | /levies/:id/entries/:parishId/submit | only that parish's priest, only on an `open` call; needs `reference` or `receiptUrl` (https) or `receiptImage` (JPEG/PNG/WebP data URL, max ~700 KB; the screen shrinks photos first). 503 `UPLOAD_UNAVAILABLE` if Cloudinary is not configured |
+| POST | /levies/:id/entries/:parishId/submit | only that parish's shepherd, only on an `open` call; needs `reference` or `receiptUrl` (https) or `receiptImage` (JPEG/PNG/WebP data URL, max ~700 KB; the screen shrinks photos first). 503 `UPLOAD_UNAVAILABLE` if Cloudinary is not configured |
 | POST | /levies/:id/entries/:parishId/confirm, /decline, /record | only the caller. decline needs `note`; `record` = money he received himself. A confirmed line gets `receiptNumber` (`CP-xxxxxx-001`), printable from the screen |
 | POST | /levies/:id/close, /cancel | only the caller; cancel only while nothing is confirmed |
 Receipt pictures are stored in Cloudinary (folder `called-payments`); the link is unguessable but not login-protected.
 
 ### Earnings rule: nobody earns from the parish he runs
-An officer above parish level who is also the current priest of a parish pays like any priest; for THAT parish his level counts as vacant (the share stays in the central account, levels are not skipped). He earns normally from every other parish. Payments already recorded are not recalculated.
+An officer above parish level who is also the current shepherd of a parish pays like any shepherd; for THAT parish his level counts as vacant (the share stays in the central account, levels are not skipped). He earns normally from every other parish. Payments already recorded are not recalculated.
 
 ## Paystack payment accounts and webhook
-Every parish priest pays into his own Paystack dedicated (virtual) account; it settles into the central account the Accountant General sets up in Paystack.
+Every parish shepherd pays into his own Paystack dedicated (virtual) account; it settles into the central account the Accountant General sets up in Paystack.
 | Method | Path | Permission / notes |
 |---|---|---|
-| POST | /finance/payment-accounts/:parishId | `account:provision`; needs a current priest with an email (409 `NO_PRIEST`, `PRIEST_EMAIL_REQUIRED`); idempotent |
+| POST | /finance/payment-accounts/:parishId | `account:provision`; needs a current shepherd with an email (409 `NO_PRIEST`, `PRIEST_EMAIL_REQUIRED`); idempotent |
 | POST | /finance/payment-accounts/provision-missing | `account:provision`; up to 20 per call; `{created, failed, remaining}` |
 | GET | /finance/payment-accounts | `finance:read` |
-| GET | /finance/my-payment-account | any signed-in user with `self:read`; the priest's own account, or those of parishes beneath an officer; `isMock` true for demo numbers |
+| GET | /finance/my-payment-account | any signed-in user with `self:read`; the shepherd's own account, or those of parishes beneath an officer; `isMock` true for demo numbers |
 | GET | /finance/unmatched-payments | `finance:read`; money that arrived but could not be placed |
 | POST | /webhooks/paystack | public; trusted only by the HMAC-SHA512 `x-paystack-signature` of the RAW body (401 otherwise). `charge.success`: matched by account number, confirmed with Paystack, recorded as a payment (`source:'paystack'`, backlog rules apply), idempotent by reference. `transfer.*`: updates the payout transfer. Unmatched money is kept for review, never guessed |
 Bank details are entered with the person (`bankAccount` on POST/PATCH /people, via change request for user admins); responses only ever show the last four digits.
 
 ## Payment corrections (`/corrections`)
-A payment is never edited. Only the person who posted it can ask for a correction (a priest for his own Paystack payment; for a manual entry, the staff member who entered it; nobody above him). The request goes straight to the Accountant General, who alone approves or declines. Only after approval can a financial admin make the correction (the original is reversed and, for an amendment, a replacement is added). Statuses: `pending` (waits for the Accountant General), `approved` (waits for a financial admin), `applied`, `rejected`, `cancelled`, `apply-failed`.
+A payment is never edited. Only the person who posted it can ask for a correction (a shepherd for his own Paystack payment; for a manual entry, the staff member who entered it; nobody above him). The request goes straight to the Accountant General, who alone approves or declines. Only after approval can a financial admin make the correction (the original is reversed and, for an amendment, a replacement is added). Statuses: `pending` (waits for the Accountant General), `approved` (waits for a financial admin), `applied`, `rejected`, `cancelled`, `apply-failed`.
 | Method | Path | Permission / notes |
 |---|---|---|
 | GET | /corrections | `correction:request` sees own; `correction:view`, `correction:approve`, `correction:apply` see all; `?status=` |

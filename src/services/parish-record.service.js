@@ -34,10 +34,10 @@ async function priestNames() {
   return new Map(appointments.map((a) => [String(a.unit), nameOf.get(String(a.person)) ?? '']));
 }
 
-/** Find a parish by the priest's name or the parish's name (or code). */
+/** Find a parish by the shepherd's name or the parish's name (or code). */
 export async function searchParishRecords(query) {
   ensureDatabaseReady();
-  const [parishes, priests] = await Promise.all([
+  const [parishes, shepherds] = await Promise.all([
     OrganisationUnit.find({ type: 'parish', status: 'active' }).select('name code').lean(),
     priestNames(),
   ]);
@@ -45,7 +45,7 @@ export async function searchParishRecords(query) {
     id: String(p._id),
     name: p.name,
     code: p.code,
-    priestName: priests.get(String(p._id)) ?? '',
+    priestName: shepherds.get(String(p._id)) ?? '',
   }));
   return { items: searchParishes(items, query) };
 }
@@ -55,7 +55,7 @@ async function load(parishId) {
   if (!mongoose.isValidObjectId(parishId)) throw fail('Parish not found.', 'NOT_FOUND', 404);
   const parish = await OrganisationUnit.findOne({ _id: parishId, type: 'parish' }).lean();
   if (!parish) throw fail('Parish not found.', 'NOT_FOUND', 404);
-  const [rows, unitRows, priests, account] = await Promise.all([
+  const [rows, unitRows, shepherds, account] = await Promise.all([
     Payment.find({ parish: parish._id }).lean(),
     OrganisationUnit.find({}).select('type name parent').lean(),
     priestNames(),
@@ -75,7 +75,7 @@ async function load(parishId) {
       code: parish.code,
       billingStartPeriod: parish.billingStartPeriod,
       regionName: region?.name ?? '',
-      priestName: priests.get(String(parish._id)) || 'Vacant',
+      priestName: shepherds.get(String(parish._id)) || 'Vacant',
     },
     payments: rows.map((row) => ({
       id: String(row._id),

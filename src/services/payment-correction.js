@@ -5,7 +5,7 @@
  * reversed and, for an amendment, replaced). Without his approval nothing can be changed.
  *
  * Who may start one (owner's rule, 2026-11-08): only the person who posted the record. For a
- * priest's own payment that is the priest (so his Archdiocese or Superintendent cannot); for a
+ * shepherd's own payment that is the shepherd (so his Archdiocese or Superintendent cannot); for a
  * payment entered by finance staff it is the staff member who entered it.
  */
 

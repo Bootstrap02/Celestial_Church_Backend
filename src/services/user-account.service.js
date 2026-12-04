@@ -1,6 +1,7 @@
 import { passwordProblem } from './password-policy.js';
 import { mongoose } from '../config/database.js';
 import { Person } from '../models/person.model.js';
+import { personSearchFilter } from './person.service.js';
 import { UserAccount } from '../models/user-account.model.js';
 import { hashPassword } from '../utils/auth.js';
 import {
@@ -122,10 +123,17 @@ export async function listUserAccounts({ page = 1, limit = 25, q = '' } = {}) {
     const safeQuery = String(q)
       .slice(0, 100)
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    query.$or = [
+    const clauses = [
       { email: { $regex: safeQuery, $options: 'i' } },
       { role: { $regex: safeQuery, $options: 'i' } },
     ];
+    // Also find an account by the owner's name (first name, last name, or both, in any order).
+    const personFilter = personSearchFilter(q);
+    if (personFilter) {
+      const matches = await Person.find(personFilter).select('_id').limit(500).lean();
+      if (matches.length > 0) clauses.push({ person: { $in: matches.map((entry) => entry._id) } });
+    }
+    query.$or = clauses;
   }
 
   const [users, total] = await Promise.all([

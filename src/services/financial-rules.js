@@ -2,7 +2,7 @@
  * Pure financial-rule logic (no database).
  *
  * A FINANCIAL RULE says how a payment is shared on and after its effective date:
- *   - submissionRateBp: the share of a priest's income that his payment represents
+ *   - submissionRateBp: the share of a shepherd's income that his payment represents
  *     (5000 = 50%: paying 50,000 means an income of 100,000). Display only.
  *   - levels: the earners above the parish, in order, each with the rate it takes of the amount
  *     REMAINING after the level below (500 = 5%).
@@ -13,7 +13,7 @@
 import { ROUNDING_MODES, assertBasisPoints } from '../utils/money.js';
 import { POSITIONS } from './hierarchy.js';
 
-/** Earners above the parish, bottom to top. The priest only pays. */
+/** Earners above the parish, bottom to top. The shepherd only pays. */
 export const EARNER_KEYS = Object.freeze(POSITIONS.filter((position) => position !== 'priest'));
 
 export class RuleError extends Error {

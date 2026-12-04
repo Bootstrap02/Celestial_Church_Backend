@@ -7,7 +7,7 @@
 //   npm run smoke-test
 //
 // Run it with the Pastor / Super Admin account first (it holds every permission), then with the
-// Accountant General, a user admin and a priest: a 403 for a role that should not see something is
+// Accountant General, a user admin and a shepherd: a 403 for a role that should not see something is
 // shown as "not allowed", which is the correct answer for that role.
 
 const API = (process.env.API_URL ?? '').replace(/\/$/, '');

@@ -4,7 +4,7 @@ import { REPORT_LEVEL_LABELS } from './report.js';
 import { buildXlsx } from './xlsx-writer.js';
 
 /**
- * Pure parish-level record for the Accountant General: find ONE parish (by priest's name or by
+ * Pure parish-level record for the Accountant General: find ONE parish (by shepherd's name or by
  * parish name) and see its entire financial record. Amounts are integer kobo.
  */
 
@@ -16,7 +16,7 @@ const norm = (text) =>
 
 /**
  * @param parishes [{ id, name, code, priestName }]
- * @returns up to `limit` matches: every word typed must appear in the parish name, code or priest's name.
+ * @returns up to `limit` matches: every word typed must appear in the parish name, code or shepherd's name.
  */
 export function searchParishes(parishes, query, limit = 20) {
   const words = norm(query).split(' ').filter(Boolean);
@@ -117,7 +117,7 @@ export function parishRecordToXlsx(record) {
     ['Parish', parish.name],
     ['Code', parish.code],
     ['Region', parish.region],
-    ['Parish priest', parish.priestName],
+    ['Parish shepherd', parish.priestName],
     ['Billing started', parish.billingStartPeriod ?? ''],
     [
       'Payment account',

@@ -115,7 +115,7 @@ export function isCurrent(appointment, date = new Date()) {
  * Returns levels from the first earner above the parish upward, ready for calculateEarnings:
  *   [{ key: 'archdiocese', unitId, beneficiaryId }, ...]
  * `beneficiaryId` is null where the level is vacant (its percentage still applies and stays
- * in the central account). The parish itself is not included: the priest only pays.
+ * in the central account). The parish itself is not included: the shepherd only pays.
  *
  * @param units         [{ id, type, parentId }]
  * @param appointments  [{ unitId, personId, position, startDate, endDate }]
@@ -144,7 +144,7 @@ export function resolveEarningChain(units, appointments, parishId, date = new Da
   };
 
   // Nobody earns from the parish they run themselves: an officer above parish level who is also this
-  // parish's priest pays like any priest, and his level counts as vacant for THIS parish only (that
+  // parish's shepherd pays like any shepherd, and his level counts as vacant for THIS parish only (that
   // share stays in the central account; levels are never skipped).
   const parishPriests = appointments
     .filter(
@@ -173,7 +173,7 @@ export function resolveEarningChain(units, appointments, parishId, date = new Da
 
 /**
  * Which parishes a person may see payments for, on a given date.
- *  - The priest of a parish: that parish only.
+ *  - The shepherd of a parish: that parish only.
  *  - An archdiocese or higher: every parish under the unit they head.
  * Returns parish unit ids. A person with several appointments gets the union.
  */

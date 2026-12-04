@@ -1,6 +1,7 @@
 import { mongoose } from '../config/database.js';
 import { Person } from '../models/person.model.js';
 import { Shepherd } from '../models/shepherd.model.js';
+import { personSearchFilter } from './person.service.js';
 
 function ensureDatabaseReady() {
   if (mongoose.connection.readyState !== 1) {
@@ -58,10 +59,18 @@ export async function listShepherds({ q = '', status, limit = 50, page = 1 } = {
   if (status) filter.status = status;
   if (q) {
     const query = escapeRegex(String(q).slice(0, 100));
-    filter.$or = [
+    const clauses = [
       { shepherdNumber: { $regex: query, $options: 'i' } },
       { currentParish: { $regex: query, $options: 'i' } },
     ];
+    // Also find a shepherd by the person's name, email or phone.
+    const personFilter = personSearchFilter(q);
+    if (personFilter) {
+      const matches = await Person.find(personFilter).select('_id').limit(500).lean();
+      const personIds = matches.map((entry) => entry._id);
+      if (personIds.length > 0) clauses.push({ person: { $in: personIds } });
+    }
+    filter.$or = clauses;
   }
 
   const total = await Shepherd.countDocuments(filter);

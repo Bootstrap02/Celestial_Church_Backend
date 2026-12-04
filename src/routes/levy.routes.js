@@ -24,7 +24,7 @@ const send =
     }
   };
 
-// Who may do what is decided by the person's post (regional head, general superintendent, the parish's priest), checked in the service.
+// Who may do what is decided by the person's post (regional head, general superintendent, the parish's shepherd), checked in the service.
 router.get(
   '/options',
   authorize({ permissions: ['self:read'] }),

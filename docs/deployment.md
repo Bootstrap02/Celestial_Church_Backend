@@ -51,7 +51,7 @@ It refuses to run if any account already exists. Sign in with it, then change th
 1. Create a Paystack business account. In Settings > API Keys, switch to **Test** and copy the test keys.
 2. On Render set: `PAYSTACK_MODE=test`, `PAYSTACK_SECRET_KEY=sk_test_...`, `PAYSTACK_PUBLIC_KEY=pk_test_...`, `PAYSTACK_PREFERRED_BANK=test-bank`. Redeploy. The server refuses to start if a live key is mixed with test mode.
 3. Paystack > Settings > API Keys & Webhooks > Test Webhook URL: `https://<your-service>.onrender.com/api/v1/webhooks/paystack`. Paystack signs each call with your secret key; the server rejects anything unsigned.
-4. Ask Paystack to enable **Dedicated Virtual Accounts** for the business (the Accountant General does this when the Paystack account is set up). Each parish needs a priest with an email on record.
+4. Ask Paystack to enable **Dedicated Virtual Accounts** for the business (the Accountant General does this when the Paystack account is set up). Each parish needs a shepherd with an email on record.
 5. As a financial admin open Rules & entry > Parish payment accounts > **Create all missing accounts**.
 6. Test a payment: in the Paystack test dashboard, use its dedicated-account test tools to send a test credit to a parish's account number. The payment should appear under Payments within seconds.
 7. Payouts stay off until `PAYSTACK_PAYOUTS_ENABLED=true`. Turn it on only in test mode first, and only after the Accountant General has confirmed each person's bank details.
@@ -60,8 +60,8 @@ It refuses to run if any account already exists. Sign in with it, then change th
 
 The server can run the monthly cycle by itself (Nigerian time): the list is prepared on the 1st, the Accountant General audits and approves it on the 6th-7th, and an approved list is sent to Paystack from 08:00 on the 8th, 100 people per minute.
 
-1. Set on Render: `SCHEDULER_ENABLED=true`. The other settings (`PAYOUT_PREPARE_DAY=1`, `PAYOUT_AUDIT_FROM_DAY=6`, `PAYOUT_AUDIT_TO_DAY=7`, `PAYOUT_DAY=8`, `PAYOUT_HOUR=8`, `PAYOUT_BATCH_SIZE=100`, `PAYOUT_BATCH_INTERVAL_SECONDS=60`) already default to the church's timetable.
-2. **The server must be awake.** Render's free plan sleeps, so a sleeping server misses the 8th. Use a paid plan, or set `CRON_SECRET` (a long random value) and make an outside timer such as cron-job.org call `POST https://<your-service>.onrender.com/api/v1/scheduler/tick` every minute with the header `x-cron-secret: <value>`.
+1. Set on Render: `SCHEDULER_ENABLED=true`. The other settings (`PAYOUT_PREPARE_DAY=1`, `PAYOUT_AUDIT_FROM_DAY=6`, `PAYOUT_AUDIT_TO_DAY=7`, `PAYOUT_DAY=15`, `PAYOUT_HOUR=8`, `PAYOUT_BATCH_SIZE=100`, `PAYOUT_BATCH_INTERVAL_SECONDS=60`) already default to the church's timetable.
+2. **The server must be awake.** Render's free plan sleeps, so a sleeping server misses the 15th. Use a paid plan, or set `CRON_SECRET` (a long random value) and make an outside timer such as cron-job.org call `POST https://<your-service>.onrender.com/api/v1/scheduler/tick` every minute with the header `x-cron-secret: <value>`.
 3. Nothing is sent unless the Accountant General approved that month's list **and** `PAYSTACK_PAYOUTS_ENABLED=true`. An unapproved list just waits, however late it is.
 4. Paystack may ask for an OTP on every transfer. Bulk, unattended sending needs that turned off in Paystack (Settings > Preferences > Transfers). Decide that deliberately with the Accountant General: it is a Paystack account setting, not something this server can change.
 5. Paystack must hold enough balance in the transfer balance. A transfer Paystack refuses (for example, insufficient balance) shows on **Failed transfers** with Paystack's reason and can be tried again by the Accountant General.
@@ -74,5 +74,5 @@ Needs all of: the church's approval, the Accountant General's central account se
 ## Checks before real use
 
 - Run `npm install && npm test` in both repos and fix anything that fails.
-- Try the full journey in test mode: create a parish and priest, create the priest's account, pay, correct a payment, prepare and approve a payout.
+- Try the full journey in test mode: create a parish and shepherd, create the shepherd's account, pay, correct a payment, prepare and approve a payout.
 - Back up the database (Atlas backups) before the first live payout.

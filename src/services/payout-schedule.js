@@ -4,7 +4,7 @@
  * The church's timetable (all in Nigerian time, UTC+1, no daylight saving):
  *  - 1st of the month: the payout list for the month that just ended is prepared automatically.
  *  - 6th and 7th: the Accountant General audits the list and approves (or rejects) it.
- *  - 8th, 08:00: an APPROVED list starts going to Paystack automatically, 100 people at a time,
+ *  - 15th, 08:00: an APPROVED list starts going to Paystack automatically, 100 people at a time,
  *    one group every minute.
  *  - A list that has not been approved is NEVER sent, however late it is.
  *
@@ -17,7 +17,7 @@ export const DEFAULT_SCHEDULE = Object.freeze({
   prepareDay: 1,
   auditFromDay: 6,
   auditToDay: 7,
-  payoutDay: 8,
+  payoutDay: 15,
   payoutHour: 8,
   batchSize: 100,
   intervalSeconds: 60,

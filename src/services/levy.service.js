@@ -88,7 +88,7 @@ export async function createLevy(input, actor) {
   const approver = chosen.needsApproval ? approverOf({ units, appointments, unitId: chosen.unitId, callerPersonId: actor.personId }) : null;
   if (chosen.needsApproval && !approver) throw new LevyError('There is no officer above you in post to approve this call.', 'NO_APPROVER', 409);
   const scope = scopeParishes({ units: namedUnits, appointments, unitId: chosen.unitId, callerPersonId: actor.personId });
-  if (scope.length === 0) throw new LevyError('There are no parishes with a priest under that unit.', 'NO_PAYERS', 409);
+  if (scope.length === 0) throw new LevyError('There are no parishes with a shepherd under that unit.', 'NO_PAYERS', 409);
 
   const payerNames = new Map((await Person.find({ _id: { $in: scope.map((s) => s.payerPersonId) } }).select('firstName lastName').lean()).map((p) => [String(p._id), `${p.firstName} ${p.lastName}`]));
   const callerName = await nameOf(actor.personId);
@@ -148,7 +148,7 @@ async function entryOf(id, parishId) {
   return { levy, entry };
 }
 
-/** The parish priest reports that he has paid. */
+/** The parish shepherd reports that he has paid. */
 export async function submitPayment(id, parishId, input, actor) {
   const { levy, entry } = await entryOf(id, parishId);
   const rules = { levy: plain(levy), entry: { payerPersonId: String(entry.payerPerson), status: entry.status }, actorPersonId: actor.personId };

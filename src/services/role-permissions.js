@@ -5,7 +5,7 @@
  * Items marked "pending confirmation" must be confirmed with the church before launch.
  *
  * Rules the owner has stated:
- *  - Field officers (parish priest, archdiocese, superintendent, general superintendent,
+ *  - Field officers (parish shepherd, archdiocese, superintendent, general superintendent,
  *    regional head) are read-only. They see payment records (and earnings, for those who earn)
  *    within their own jurisdiction. They never see administrative information.
  *  - User admins see and manage user records only. Financial admins see financial records only.
@@ -35,7 +35,7 @@ export const ADMIN_ROLES = Object.freeze([
 ]);
 
 export const ROLE_DEFINITIONS = Object.freeze([
-  { key: 'parish-priest', label: 'Parish Priest', kind: 'field' },
+  { key: 'parish-priest', label: 'Parish Shepherd', kind: 'field' },
   { key: 'archdiocese', label: 'Archdiocese', kind: 'field' },
   { key: 'superintendent', label: 'Superintendent', kind: 'field' },
   { key: 'general-superintendent', label: 'General Superintendent', kind: 'field' },

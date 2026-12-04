@@ -161,7 +161,7 @@ export async function appoint({ unitId, personId, startDate }, actor) {
     error.status = 409;
     throw error;
   }
-  // A parish priest belongs to exactly one parish at a time.
+  // A parish shepherd belongs to exactly one parish at a time.
   if (position === 'priest') {
     const elsewhere = await Appointment.findOne({
       person: person._id,

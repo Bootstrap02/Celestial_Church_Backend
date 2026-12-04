@@ -181,7 +181,7 @@ router.get(
   authorize({ permissions: ['finance:read'] }),
   send((request) => monthlyReport(request.query.period), 200, 'Report retrieved successfully.'),
 );
-// One parish's whole financial record, found by the priest's name or the parish name.
+// One parish's whole financial record, found by the shepherd's name or the parish name.
 router.get(
   '/parishes/search',
   authorize({ permissions: ['finance:read'] }),

@@ -26,23 +26,23 @@ SMOKE_EMAIL=<first admin email> SMOKE_PASSWORD='<password>' npm run smoke-test
 ```
 - [ ] Every line says PASS (or NOT ALLOWED for a role that should not see it).
 - A FAIL on "CORS" means `CORS_ORIGIN` on Render does not match the Vercel address exactly.
-- Run it again later with the Accountant General, a user admin and a priest account, and check that
+- Run it again later with the Accountant General, a user admin and a shepherd account, and check that
   the NOT ALLOWED lines are the ones you expect for that role.
 
 ## E. Click through as the first admin (10 minutes)
 - [ ] Sign in. The menu shows everything.
 - [ ] Church structure: create a Region, General Superintendency, Superintendency, Archdiocese and one Parish.
-- [ ] People: create a shepherd (a priest) and appoint him to the parish. Create his login.
+- [ ] People: create a shepherd (a shepherd) and appoint him to the parish. Create his login.
 - [ ] User accounts: create a user admin, a financial admin and the Accountant General (Super Admin / Pastor creates admins).
-- [ ] Sign out; sign in as the priest: he must see ONLY his own records, no admin menu.
+- [ ] Sign out; sign in as the shepherd: he must see ONLY his own records, no admin menu.
 - [ ] Forgot password: the emailed code arrives (this proves Resend works). If not, check `RESEND_API_KEY` and that the sending domain is verified in Resend.
 - [ ] Phone: open the site on a phone and look at the dashboard, payments and called payments.
 
 ## F. Money path in mock mode
 - [ ] As the financial admin: set the financial rules; enter one history payment for the parish.
-- [ ] As the priest: the payment shows with the month it settles.
-- [ ] As the priest: ask for a correction; as the Accountant General approve it; as the financial admin apply it.
-- [ ] As the Accountant General: open Reports (monthly Excel) and Parish record (search by priest and by parish).
+- [ ] As the shepherd: the payment shows with the month it settles.
+- [ ] As the shepherd: ask for a correction; as the Accountant General approve it; as the financial admin apply it.
+- [ ] As the Accountant General: open Reports (monthly Excel) and Parish record (search by shepherd and by parish).
 - [ ] Prepare a payout for the month, audit it, approve it. Nothing is sent (mock mode).
 
 ## G. Only then: Paystack test mode

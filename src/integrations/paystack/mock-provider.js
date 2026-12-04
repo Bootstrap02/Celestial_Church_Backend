@@ -20,7 +20,7 @@ export function simulatePaymentEvent(outcome = 'success') {
   };
 }
 
-/** A repeatable fake 10-digit account number, so the same priest always gets the same one. */
+/** A repeatable fake 10-digit account number, so the same shepherd always gets the same one. */
 function fakeAccountNumber(seed) {
   const digits = createHash('sha256')
     .update(String(seed))

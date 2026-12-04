@@ -57,7 +57,7 @@ async function currentPriest(parishId) {
   return appointment?.person ?? null;
 }
 
-/** Gives a parish its payment account number, tied to its current priest. Does nothing if it has one. */
+/** Gives a parish its payment account number, tied to its current shepherd. Does nothing if it has one. */
 export async function provisionVirtualAccount(parishId, actor) {
   ensureDatabaseReady();
   const parish = await OrganisationUnit.findById(parishId);
@@ -66,30 +66,30 @@ export async function provisionVirtualAccount(parishId, actor) {
   const existing = await VirtualAccount.findOne({ parish: parish._id });
   if (existing) return accountView(existing, parish);
 
-  const priest = await currentPriest(parish._id);
-  if (!priest)
+  const shepherd = await currentPriest(parish._id);
+  if (!shepherd)
     throw new PaystackServiceError(
-      'This parish has no priest in post yet. Appoint one first.',
+      'This parish has no shepherd in post yet. Appoint one first.',
       'NO_PRIEST',
       409,
     );
-  if (!priest.email)
+  if (!shepherd.email)
     throw new PaystackServiceError(
-      'The priest needs an email address on his record before an account can be created.',
+      'The shepherd needs an email address on his record before an account can be created.',
       'PRIEST_EMAIL_REQUIRED',
       409,
     );
 
   const result = await getPaystackProvider().createDedicatedVirtualAccount({
-    email: priest.email,
-    firstName: priest.firstName,
-    lastName: priest.lastName,
-    phone: priest.phone || undefined,
+    email: shepherd.email,
+    firstName: shepherd.firstName,
+    lastName: shepherd.lastName,
+    phone: shepherd.phone || undefined,
   });
   try {
     const account = await VirtualAccount.create({
       parish: parish._id,
-      priest: priest._id,
+      shepherd: shepherd._id,
       accountNumber: result.accountNumber,
       bankName: result.bankName,
       accountName: result.accountName,
@@ -106,7 +106,7 @@ export async function provisionVirtualAccount(parishId, actor) {
 }
 
 /**
- * Creates accounts for parishes that have a priest but no account yet, a few at a time so a
+ * Creates accounts for parishes that have a shepherd but no account yet, a few at a time so a
  * thousand parishes never hammer Paystack in one request. Failures are listed, not hidden.
  */
 export async function provisionMissingAccounts(actor, { limit = 20 } = {}) {
@@ -114,7 +114,7 @@ export async function provisionMissingAccounts(actor, { limit = 20 } = {}) {
   const have = (await VirtualAccount.find({}).select('parish').lean()).map((entry) =>
     String(entry.parish),
   );
-  // Parishes that cannot get an account yet (no priest, no email) must not use up the batch, or
+  // Parishes that cannot get an account yet (no shepherd, no email) must not use up the batch, or
   // they would be retried first every time and starve the rest. So go on until `limit` are created.
   const parishes = await OrganisationUnit.find({
     type: 'parish',
@@ -144,7 +144,7 @@ export async function provisionMissingAccounts(actor, { limit = 20 } = {}) {
   return { created, failed, remaining };
 }
 
-/** Accounts for the parishes this person is responsible for (a priest: his own). Never admin data. */
+/** Accounts for the parishes this person is responsible for (a shepherd: his own). Never admin data. */
 export async function myPaymentAccounts(actor) {
   ensureDatabaseReady();
   if (!actor.personId) return { items: [] };

@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-// The account number a parish pays into. Paystack gives one per parish priest; payments that
+// The account number a parish pays into. Paystack gives one per parish shepherd; payments that
 // arrive there are matched to the parish. Settlement into the central account happens inside
 // Paystack and is set up by the Accountant General, not by this code.
 const virtualAccountSchema = new mongoose.Schema(
@@ -11,7 +11,7 @@ const virtualAccountSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
-    priest: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', required: true },
+    shepherd: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', required: true },
     accountNumber: { type: String, required: true, unique: true },
     bankName: { type: String, default: '' },
     accountName: { type: String, default: '' },

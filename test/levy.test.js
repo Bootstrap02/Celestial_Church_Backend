@@ -87,7 +87,7 @@ describe('paying and confirming', () => {
   const levy = { status: 'open', createdByPersonId: 'head1' };
   const entry = { payerPersonId: 'priest1', status: 'owing' };
   it('only the parish priest reports, with a reference or receipt link', () => {
-    expect(() => submitEntry({ levy, entry, actorPersonId: 'other', reference: 'R1' })).toThrow(/priest can report/);
+    expect(() => submitEntry({ levy, entry, actorPersonId: 'other', reference: 'R1' })).toThrow(/shepherd can report/);
     expect(() => submitEntry({ levy, entry, actorPersonId: 'priest1' })).toThrow(/reference/);
     expect(() => submitEntry({ levy, entry, actorPersonId: 'priest1', receiptUrl: 'http://x' })).toThrow(/https/);
     expect(submitEntry({ levy, entry, actorPersonId: 'priest1', reference: 'R1' }).status).toBe('submitted');
