@@ -58,6 +58,8 @@ export function parseChargeSuccess(event) {
   return {
     reference,
     amountKobo: data.amount,
+    // Paystack's fee on this payment, in kobo (null when not sent).
+    feeKobo: Number.isSafeInteger(data.fees) && data.fees >= 0 ? data.fees : null,
     currency: 'NGN',
     paidAt,
     accountNumber: accountNumber || null,

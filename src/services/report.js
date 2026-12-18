@@ -39,6 +39,7 @@ function emptyRow(region) {
     shares: Object.fromEntries(EARNER_KEYS.map((key) => [key, 0])),
     unclaimedKobo: 0,
     centralKobo: 0,
+    feeKobo: 0,
     backlogKobo: 0,
   };
 }
@@ -60,6 +61,7 @@ export function buildMonthlyReport({ payments, units, period }) {
       if (line.key in row.shares) row.shares[line.key] += line.shareKobo;
     row.unclaimedKobo += payment.unclaimedKobo ?? 0;
     row.centralKobo += payment.centralKobo ?? 0;
+    row.feeKobo += payment.feeKobo ?? 0;
     // Money that arrived this month but settles an EARLIER month is backlog being cleared.
     if ((payment.coversPeriod ?? payment.period) < payment.period)
       row.backlogKobo += payment.amountKobo;
@@ -79,6 +81,7 @@ export function buildMonthlyReport({ payments, units, period }) {
       'estimatedIncomeKobo',
       'unclaimedKobo',
       'centralKobo',
+      'feeKobo',
       'backlogKobo',
     ])
       totals[field] += row[field];
@@ -100,6 +103,7 @@ export function reportToXlsx(report) {
     ...EARNER_KEYS.map((key) => `${REPORT_LEVEL_LABELS[key] ?? key} share (₦)`),
     'Unclaimed, vacant levels (₦)',
     'Stays in central account (₦)',
+    'Paystack fees (₦)',
     'Backlog cleared this month (₦)',
   ];
   const line = (row, bold = false) => [
@@ -111,6 +115,7 @@ export function reportToXlsx(report) {
     ...EARNER_KEYS.map((key) => ({ v: money(row.shares[key]), type: 'money', bold })),
     { v: money(row.unclaimedKobo), type: 'money', bold },
     { v: money(row.centralKobo), type: 'money', bold },
+    { v: money(row.feeKobo), type: 'money', bold },
     { v: money(row.backlogKobo), type: 'money', bold },
   ];
   const rows = [header, ...report.rows.map((row) => line(row)), line(report.totals, true)];

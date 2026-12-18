@@ -13,6 +13,8 @@ import {
   validateSchedule,
 } from './payout-schedule.js';
 
+const blockedNoticeAt = new Map();
+
 export const scheduleFromEnv = () =>
   validateSchedule({
     prepareDay: env.PAYOUT_PREPARE_DAY,
@@ -104,6 +106,18 @@ export async function tick(now = new Date(), config = scheduleFromEnv()) {
       }
       await PayoutBatch.updateOne({ _id: batch._id, status: 'approved' }, { $set: update });
       done.sent.push({ period: batch.period, ...result });
+      if (result.blocked) {
+        // Tell the Accountant General, at most once an hour per payout, that the balance is short.
+        const last = blockedNoticeAt.get(String(batch._id)) ?? 0;
+        if (now.getTime() - last > 60 * 60 * 1000) {
+          blockedNoticeAt.set(String(batch._id), now.getTime());
+          await notify({
+            permissions: ['payout:approve'],
+            message: `Payout for ${batch.period} is waiting. ${result.blocked}`,
+            link: '/payouts',
+          });
+        }
+      }
       if (update['sending.completedAt']) {
         const stats = await PayoutTransfer.aggregate([
           { $match: { batch: batch._id } },

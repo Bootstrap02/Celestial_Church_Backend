@@ -49,6 +49,7 @@ export function buildParishRecord({ parish, payments, currentPeriod, account = n
     estimatedIncomeKobo: 0,
     unclaimedKobo: 0,
     centralKobo: 0,
+    feeKobo: 0,
     shares: Object.fromEntries(EARNER_KEYS.map((key) => [key, 0])),
   };
   const months = new Map();
@@ -57,6 +58,7 @@ export function buildParishRecord({ parish, payments, currentPeriod, account = n
     totals.estimatedIncomeKobo += payment.estimatedIncomeKobo ?? 0;
     totals.unclaimedKobo += payment.unclaimedKobo ?? 0;
     totals.centralKobo += payment.centralKobo ?? 0;
+    totals.feeKobo += payment.feeKobo ?? 0;
     for (const line of payment.lines ?? [])
       if (line.key in totals.shares) totals.shares[line.key] += line.shareKobo;
     const month = months.get(payment.period) ?? {
@@ -134,6 +136,7 @@ export function parishRecordToXlsx(record) {
     ]),
     ['Unclaimed, vacant levels (₦)', { v: money(totals.unclaimedKobo), type: 'money' }],
     ['Stays in central account (₦)', { v: money(totals.centralKobo), type: 'money' }],
+    ['Paystack fees (₦)', { v: money(totals.feeKobo), type: 'money' }],
   ];
   const months = [
     ['Month received', 'Payments', 'Received (₦)'],

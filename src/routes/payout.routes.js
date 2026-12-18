@@ -6,6 +6,7 @@ import { decisionSchema, payoutPrepareSchema } from '../validators/admin.validat
 import { decidePayout, listPayouts, preparePayout } from '../services/payout.service.js';
 import {
   confirmBankAccount,
+  getPayoutBalance,
   getTransfers,
   listProblems,
   retryTransfer,
@@ -41,6 +42,11 @@ router.get(
     200,
     'Payout timetable retrieved successfully.',
   ),
+);
+router.get(
+  '/balance',
+  authorize({ permissions: ['payout:read'] }),
+  send(() => getPayoutBalance(), 200, 'Paystack balance retrieved successfully.'),
 );
 router.get(
   '/problems',

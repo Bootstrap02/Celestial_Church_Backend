@@ -66,12 +66,22 @@ export function createLiveProvider({
       };
     },
 
+    async getBalance() {
+      const data = await call('GET', '/balance');
+      const ngn = Array.isArray(data) ? data.find((item) => item.currency === 'NGN') : null;
+      return {
+        balanceKobo: Number.isSafeInteger(ngn?.balance) ? ngn.balance : 0,
+        currency: 'NGN',
+      };
+    },
+
     async verifyPayment(reference) {
       const data = await call('GET', `/transaction/verify/${encodeURIComponent(reference)}`);
       return {
         reference: data.reference,
         status: data.status,
         amountKobo: data.amount,
+        feeKobo: Number.isSafeInteger(data.fees) && data.fees >= 0 ? data.fees : null,
         currency: data.currency,
         paidAt: data.paid_at ?? null,
         accountNumber:

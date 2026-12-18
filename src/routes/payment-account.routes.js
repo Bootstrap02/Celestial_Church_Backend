@@ -3,6 +3,8 @@ import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
 import {
   listAccounts,
+  assignUnmatched,
+  dismissUnmatched,
   listUnmatched,
   myPaymentAccounts,
   provisionMissingAccounts,
@@ -41,6 +43,24 @@ router.get(
   '/unmatched-payments',
   authorize({ permissions: ['finance:read'] }),
   send(() => listUnmatched(), 200, 'Unmatched payments retrieved successfully.'),
+);
+router.post(
+  '/unmatched-payments/:id/assign',
+  authorize({ permissions: ['finance:approve'] }),
+  send(
+    (request) => assignUnmatched(request.params.id, request.body ?? {}, request.user),
+    200,
+    'Payment placed.',
+  ),
+);
+router.post(
+  '/unmatched-payments/:id/dismiss',
+  authorize({ permissions: ['finance:approve'] }),
+  send(
+    (request) => dismissUnmatched(request.params.id, request.body ?? {}, request.user),
+    200,
+    'Payment set aside.',
+  ),
 );
 router.post(
   '/payment-accounts/provision-missing',

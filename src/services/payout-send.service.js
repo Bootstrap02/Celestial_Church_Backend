@@ -8,7 +8,8 @@ import { PayoutBatch } from '../models/payout-batch.model.js';
 import { PayoutTransfer } from '../models/payout-transfer.model.js';
 import { Person } from '../models/person.model.js';
 import { PayoutError } from './payout.js';
-import { planTransfers, summariseTransfers, transferReference } from './payout-transfers.js';
+import { formatNaira } from '../utils/money.js';
+import { balanceShortfall, planTransfers, summariseTransfers, transferReference } from './payout-transfers.js';
 
 const fail = (message, code, status = 409) => new PayoutError(message, code, status);
 
@@ -102,6 +103,24 @@ export async function sendChunk(batchId, { size = 100, actor = null, personIds =
     blocked: null,
   };
   if (group.length === 0) return summary;
+
+  // Not enough money in the Paystack balance for this group: stop BEFORE claiming anyone, so nothing
+  // is marked failed. It is checked again at the next attempt, once the balance is topped up.
+  if (env.PAYSTACK_MODE !== 'mock') {
+    try {
+      const { balanceKobo } = await getPaystackProvider().getBalance();
+      const neededKobo = group.reduce((sum, item) => sum + item.amountKobo, 0);
+      const shortfall = balanceShortfall({ balanceKobo, neededKobo });
+      if (shortfall > 0) {
+        summary.blocked = `The Paystack balance is ${formatNaira(balanceKobo)} but this group needs ${formatNaira(neededKobo)}. Add at least ${formatNaira(shortfall)} to the Paystack balance. Nobody was marked as failed.`;
+        summary.remaining = plan.toSend.length;
+        return summary;
+      }
+    } catch (error) {
+      // Could not read the balance: carry on. Paystack itself refuses an unfunded transfer.
+      createLogger().warn({ err: { message: error.message } }, 'Could not check the Paystack balance');
+    }
+  }
 
   // 1. Claim each person's transfer record first, so a second runner cannot send the same person.
   const claimed = [];
@@ -275,6 +294,7 @@ export async function retryTransfer(transferId, actor) {
   if (!row) throw fail('Transfer not found.', 'NOT_FOUND', 404);
   if (!['failed', 'reversed'].includes(row.status)) throw fail('Only a failed or reversed transfer can be tried again.', 'NOT_RETRYABLE', 409);
   const result = await sendChunk(row.batch, { size: 1, actor, personIds: [String(row.person)], retryFailed: true });
+  if (result.blocked) throw fail(result.blocked, 'INSUFFICIENT_BALANCE', 409);
   return { ...result, transfers: await transfersView(row.batch) };
 }
 
@@ -287,4 +307,16 @@ export async function startSending(batchId) {
   if (blocked) throw fail(blocked, 'PAYOUT_SEND_BLOCKED', 409);
   await PayoutBatch.updateOne({ _id: batch._id, status: 'approved' }, { $set: { 'sending.requestedAt': new Date(), 'sending.completedAt': null } });
   return { ...(await transfersView(batch._id)), mode: env.PAYSTACK_MODE, note: 'Sending has been started. It goes out 100 people at a time, one group a minute.' };
+}
+
+/** The Paystack balance, so the Accountant General can fund it before the payout. */
+export async function getPayoutBalance() {
+  const result = await getPaystackProvider().getBalance();
+  return {
+    mode: env.PAYSTACK_MODE,
+    balanceKobo: result.balanceKobo,
+    currency: result.currency ?? 'NGN',
+    simulated: Boolean(result.simulated),
+    checkedAt: new Date().toISOString(),
+  };
 }

@@ -39,6 +39,7 @@ async function load(period) {
     lines: row.lines.map((line) => ({ key: line.key, shareKobo: line.shareKobo })),
     unclaimedKobo: row.unclaimedKobo,
     centralKobo: row.centralKobo,
+    feeKobo: row.feeKobo ?? 0,
     reversalOf: row.reversalOf ?? null,
   }));
   return buildMonthlyReport({ payments, units, period });

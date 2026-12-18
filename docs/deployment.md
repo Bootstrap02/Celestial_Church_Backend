@@ -58,7 +58,7 @@ It refuses to run if any account already exists. Sign in with it, then change th
 
 ## 5b. The monthly payout timetable (automatic)
 
-The server can run the monthly cycle by itself (Nigerian time): the list is prepared on the 1st, the Accountant General audits and approves it on the 6th-7th, and an approved list is sent to Paystack from 08:00 on the 8th, 100 people per minute.
+The server can run the monthly cycle by itself (Nigerian time): the list is prepared on the 1st, the Accountant General audits and approves it on the 6th-7th, and an approved list is sent to Paystack from 08:00 on the 15th, 100 people per minute.
 
 1. Set on Render: `SCHEDULER_ENABLED=true`. The other settings (`PAYOUT_PREPARE_DAY=1`, `PAYOUT_AUDIT_FROM_DAY=6`, `PAYOUT_AUDIT_TO_DAY=7`, `PAYOUT_DAY=15`, `PAYOUT_HOUR=8`, `PAYOUT_BATCH_SIZE=100`, `PAYOUT_BATCH_INTERVAL_SECONDS=60`) already default to the church's timetable.
 2. **The server must be awake.** Render's free plan sleeps, so a sleeping server misses the 15th. Use a paid plan, or set `CRON_SECRET` (a long random value) and make an outside timer such as cron-job.org call `POST https://<your-service>.onrender.com/api/v1/scheduler/tick` every minute with the header `x-cron-secret: <value>`.

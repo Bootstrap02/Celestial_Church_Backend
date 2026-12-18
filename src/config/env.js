@@ -56,7 +56,7 @@ const envSchema = z
     PAYOUT_AUDIT_FROM_DAY: z.coerce.number().int().default(6),
     PAYOUT_AUDIT_TO_DAY: z.coerce.number().int().default(7),
     PAYOUT_DAY: z.coerce.number().int().default(15),
-    PAYOUT_HOUR: z.coerce.number().int().default(15),
+    PAYOUT_HOUR: z.coerce.number().int().default(8),
     PAYOUT_BATCH_SIZE: z.coerce.number().int().default(100),
     PAYOUT_BATCH_INTERVAL_SECONDS: z.coerce.number().int().default(60),
   })

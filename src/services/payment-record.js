@@ -16,16 +16,20 @@ export function periodOf(date) {
 export function buildPaymentRecord({
   parishId,
   amountKobo,
+  feeKobo = 0,
   paidAt,
   units,
   appointments,
   rules,
   coversPeriod,
 }) {
+  // The Paystack fee comes off first; the sharing starts from what is left (church decision, 2026-12-17).
+  if (!Number.isSafeInteger(feeKobo) || feeKobo < 0 || feeKobo >= amountKobo)
+    throw new Error('The Paystack fee must be zero or more, and less than the payment.');
   const rule = ruleInForce(rules, paidAt);
   const chain = resolveEarningChain(units, appointments, parishId, paidAt);
   const result = calculateEarnings({
-    amountKobo,
+    amountKobo: amountKobo - feeKobo,
     levels: levelsForCalculation(rule, chain),
     rounding: rule.rounding,
   });
@@ -40,6 +44,8 @@ export function buildPaymentRecord({
     parishId: String(parishId),
     payerPersonId: payer ? String(payer.personId) : null,
     amountKobo,
+    // Paystack's charge, taken off before the sharing. Zero for hand-entered payments.
+    feeKobo,
     // What the shepherd's income is taken to be. A figure for reports, never a verified one.
     estimatedIncomeKobo: estimateGrossIncome(amountKobo, rule.submissionRateBp, rule.rounding),
     paidAt: new Date(paidAt),
@@ -98,6 +104,7 @@ export function buildReversal(record, { reason }) {
     parishId: record.parishId,
     payerPersonId: record.payerPersonId,
     amountKobo: -record.amountKobo,
+    feeKobo: -(record.feeKobo ?? 0),
     estimatedIncomeKobo: -record.estimatedIncomeKobo,
     paidAt: record.paidAt,
     period: record.period,

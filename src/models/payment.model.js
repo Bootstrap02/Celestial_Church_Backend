@@ -23,6 +23,7 @@ const paymentSchema = new mongoose.Schema(
     },
     payer: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null, index: true },
     amountKobo: { type: Number, required: true },
+    feeKobo: { type: Number, default: 0 },
     estimatedIncomeKobo: { type: Number, required: true },
     paidAt: { type: Date, required: true, index: true },
     period: { type: String, required: true, match: /^\d{4}-\d{2}$/, index: true },

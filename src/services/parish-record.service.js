@@ -91,6 +91,7 @@ async function load(parishId) {
       correctionOf: row.correctionOf,
       unclaimedKobo: row.unclaimedKobo,
       centralKobo: row.centralKobo,
+      feeKobo: row.feeKobo ?? 0,
       lines: row.lines.map((l) => ({ key: l.key, shareKobo: l.shareKobo })),
     })),
     currentPeriod: periodOf(new Date()),

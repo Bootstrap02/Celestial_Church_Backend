@@ -62,6 +62,7 @@ const RULES = [
     'provision-missing',
   ],
   ['POST', /^\/finance\/payment-accounts\/([^/]+)$/, 'finance', 'payment-account', 'provision'],
+  ['POST', /^\/finance\/unmatched-payments\/([^/]+)\/(assign|dismiss)$/, 'finance', 'unmatched-payment', '$2'],
 ];
 
 export const AUDIT_DOMAINS = Object.freeze(['user', 'finance']);

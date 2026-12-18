@@ -72,3 +72,12 @@ export function summariseTransfers(items) {
     allDone: items.length > 0 && items.every((item) => item.status === 'success'),
   };
 }
+
+/**
+ * How many kobo the Paystack balance is short of what a group needs. Zero when the balance is
+ * enough OR not known (an unknown balance never blocks: Paystack itself refuses an unfunded transfer).
+ */
+export function balanceShortfall({ balanceKobo, neededKobo }) {
+  if (!Number.isSafeInteger(balanceKobo) || !Number.isSafeInteger(neededKobo)) return 0;
+  return Math.max(0, neededKobo - balanceKobo);
+}

@@ -14,8 +14,15 @@ import { PaystackEvent } from '../models/paystack-event.model.js';
 import { PayoutTransfer } from '../models/payout-transfer.model.js';
 import { VirtualAccount } from '../models/virtual-account.model.js';
 import { createPayment } from './finance.service.js';
+import { notify } from './notification.service.js';
+import { formatNaira } from '../utils/money.js';
 import { visibleParishIds } from './hierarchy.js';
 import { loadStructure } from './organisation.service.js';
+
+/** A fee is used only when it is a whole number of kobo, not negative, and less than the payment. */
+function saneFee(fee, amountKobo) {
+  return Number.isSafeInteger(fee) && fee >= 0 && fee < amountKobo ? fee : 0;
+}
 
 class PaystackServiceError extends Error {
   constructor(message, code, status = 400) {
@@ -186,6 +193,8 @@ async function handleChargeSuccess(event) {
     reference: charge.reference,
     amountKobo: charge.amountKobo,
     accountNumber: charge.accountNumber,
+    paidAt: charge.paidAt,
+    feeKobo: charge.feeKobo,
   };
 
   const account = charge.accountNumber
@@ -193,6 +202,7 @@ async function handleChargeSuccess(event) {
     : null;
   if (!account) {
     // Money arrived that we cannot place. Keep it where finance will see it; never guess a parish.
+    const alreadySeen = await PaystackEvent.exists({ key });
     await remember(key, {
       ...base,
       status: 'unmatched',
@@ -202,6 +212,14 @@ async function handleChargeSuccess(event) {
       { reference: charge.reference },
       'Paystack payment could not be matched to a parish',
     );
+    // Tell the Accountant General once (Paystack may deliver the same event again).
+    if (!alreadySeen) {
+      await notify({
+        permissions: ['finance:approve'],
+        message: `A payment of ${formatNaira(charge.amountKobo)} arrived that could not be matched to a parish. Please place it.`,
+        link: '/finance/unmatched',
+      });
+    }
     return { outcome: 'unmatched' };
   }
 
@@ -224,6 +242,8 @@ async function handleChargeSuccess(event) {
       {
         parishId: String(account.parish),
         amountKobo: charge.amountKobo,
+        // Paystack's fee comes off before the sharing. Ignored if it looks wrong (not below the payment).
+        feeKobo: saneFee(charge.feeKobo ?? check.feeKobo, charge.amountKobo),
         paidAt: charge.paidAt,
         reference: charge.reference,
         note: 'Paid by transfer to the parish account',
@@ -328,10 +348,113 @@ export async function listUnmatched() {
       status: row.status,
       detail: row.detail,
       amountKobo: row.amountKobo,
+      feeKobo: row.feeKobo ?? null,
       accountNumber: row.accountNumber,
+      paidAt: row.paidAt ? new Date(row.paidAt).toISOString() : null,
+      canAssign: row.status === 'unmatched',
       createdAt: new Date(row.createdAt).toISOString(),
     })),
   };
+}
+
+function conflict(message, code = 'CONFLICT', status = 409) {
+  return new PaystackServiceError(message, code, status);
+}
+
+/**
+ * The Accountant General places money that arrived but matched no parish. The payment is confirmed
+ * with Paystack again, then recorded exactly like an automatic one (same sharing, fee off first).
+ * The record is claimed first, so two people can never place it twice.
+ */
+export async function assignUnmatched(eventId, { parishId }, actor) {
+  ensureDatabaseReady();
+  const event = await PaystackEvent.findById(eventId);
+  if (!event || event.type !== 'charge.success')
+    throw new PaystackServiceError('Payment not found.', 'NOT_FOUND', 404);
+  if (event.resolved) throw conflict('This payment has already been dealt with.', 'ALREADY_DONE');
+  if (event.status !== 'unmatched')
+    throw conflict(
+      'Only money that matched no parish can be placed. Check this one in Paystack, then dismiss it with a reason.',
+      'NOT_ASSIGNABLE',
+    );
+  const parish = await OrganisationUnit.findById(parishId).select('type name');
+  if (!parish || parish.type !== 'parish')
+    throw new PaystackServiceError('Choose a parish.', 'NOT_FOUND', 404);
+
+  const check = await getPaystackProvider().verifyPayment(event.reference);
+  if (
+    check.status !== 'success' ||
+    (check.amountKobo != null && check.amountKobo !== event.amountKobo)
+  )
+    throw conflict('Paystack does not confirm this payment, so it was not placed.', 'UNCONFIRMED');
+
+  const claimed = await PaystackEvent.findOneAndUpdate(
+    { _id: event._id, resolved: false, status: 'unmatched' },
+    {
+      $set: {
+        resolved: true,
+        resolution: 'assigned',
+        resolvedAt: new Date(),
+        resolvedBy: actor.id,
+        assignedParish: parish._id,
+      },
+    },
+    { new: true },
+  );
+  if (!claimed) throw conflict('This payment has already been dealt with.', 'ALREADY_DONE');
+
+  try {
+    const payment = await createPayment(
+      {
+        parishId: String(parish._id),
+        amountKobo: event.amountKobo,
+        feeKobo: saneFee(event.feeKobo ?? check.feeKobo, event.amountKobo),
+        paidAt: event.paidAt ?? event.createdAt,
+        reference: event.reference,
+        note: `Placed by hand by the Accountant General (it matched no parish account).`,
+      },
+      { source: 'paystack', recordedBy: actor.id },
+    );
+    await PaystackEvent.updateOne(
+      { _id: event._id },
+      { $set: { status: 'processed', detail: `Placed in ${parish.name}.` } },
+    );
+    return { payment, parishName: parish.name };
+  } catch (error) {
+    // Put it back so it can be tried again; nothing was recorded.
+    await PaystackEvent.updateOne(
+      { _id: event._id },
+      {
+        $set: { resolved: false, resolution: '', resolvedAt: null, resolvedBy: null, assignedParish: null },
+      },
+    );
+    if (error.code === 11000)
+      throw conflict('A payment with this reference is already recorded.', 'DUPLICATE');
+    throw error;
+  }
+}
+
+/** Set a payment aside with a written reason (for example: refunded, not ours, duplicate). */
+export async function dismissUnmatched(eventId, { note }, actor) {
+  ensureDatabaseReady();
+  const reason = String(note ?? '').trim();
+  if (reason.length < 3)
+    throw new PaystackServiceError('Write a short reason first.', 'VALIDATION_ERROR', 400);
+  const done = await PaystackEvent.findOneAndUpdate(
+    { _id: eventId, resolved: false, status: { $in: ['unmatched', 'error'] } },
+    {
+      $set: {
+        resolved: true,
+        resolution: 'dismissed',
+        resolutionNote: reason.slice(0, 500),
+        resolvedAt: new Date(),
+        resolvedBy: actor.id,
+      },
+    },
+    { new: true },
+  );
+  if (!done) throw conflict('This payment was not found or has already been dealt with.', 'ALREADY_DONE');
+  return { id: String(done._id) };
 }
 
 export { PaystackServiceError };

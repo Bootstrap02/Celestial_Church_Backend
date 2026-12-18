@@ -55,6 +55,10 @@ export const mockPaystackProvider = {
       simulated: true,
     };
   },
+  async getBalance() {
+    // Practice mode has no real balance; nothing is ever blocked.
+    return { balanceKobo: null, currency: 'NGN', simulated: true };
+  },
   async createTransferRecipient({ accountNumber }) {
     return {
       recipientCode: `RCP_mock_${createHash('sha256').update(String(accountNumber)).digest('hex').slice(0, 10)}`,

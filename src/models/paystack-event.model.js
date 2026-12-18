@@ -17,6 +17,15 @@ const paystackEventSchema = new mongoose.Schema(
     accountNumber: { type: String, default: null },
     // Money that arrived but could not be matched to a parish needs a human to look at it.
     resolved: { type: Boolean, default: false },
+    // When the payer paid, and Paystack's fee on it, kept so a payment placed by hand is recorded properly.
+    paidAt: { type: Date, default: null },
+    feeKobo: { type: Number, default: null },
+    // How a person dealt with it: 'assigned' to a parish, or 'dismissed' with a reason.
+    resolution: { type: String, enum: ['', 'assigned', 'dismissed'], default: '' },
+    resolutionNote: { type: String, default: '' },
+    resolvedAt: { type: Date, default: null },
+    resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'UserAccount', default: null },
+    assignedParish: { type: mongoose.Schema.Types.ObjectId, ref: 'OrganisationUnit', default: null },
   },
   { timestamps: true, toJSON: { versionKey: false } },
 );
