@@ -22,8 +22,8 @@ function ensureDatabaseReady() {
 
 async function priestNames() {
   const now = new Date();
+  // The head of each unit (a parish's shepherd, a superintendency's Superintendent, and so on).
   const appointments = await Appointment.find({
-    position: 'priest',
     startDate: { $lte: now },
     $or: [{ endDate: null }, { endDate: { $gt: now } }],
   }).lean();
@@ -38,7 +38,7 @@ async function priestNames() {
 export async function searchParishRecords(query) {
   ensureDatabaseReady();
   const [parishes, shepherds] = await Promise.all([
-    OrganisationUnit.find({ type: 'parish', status: 'active' }).select('name code').lean(),
+    OrganisationUnit.find({ status: 'active' }).select('name code').lean(),
     priestNames(),
   ]);
   const items = parishes.map((p) => ({
@@ -53,7 +53,7 @@ export async function searchParishRecords(query) {
 async function load(parishId) {
   ensureDatabaseReady();
   if (!mongoose.isValidObjectId(parishId)) throw fail('Parish not found.', 'NOT_FOUND', 404);
-  const parish = await OrganisationUnit.findOne({ _id: parishId, type: 'parish' }).lean();
+  const parish = await OrganisationUnit.findOne({ _id: parishId }).lean();
   if (!parish) throw fail('Parish not found.', 'NOT_FOUND', 404);
   const [rows, unitRows, shepherds, account] = await Promise.all([
     Payment.find({ parish: parish._id }).lean(),

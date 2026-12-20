@@ -46,9 +46,10 @@ describe('who may call a payment', () => {
 });
 
 describe('who must pay', () => {
-  it('every parish with a priest under the unit, except one the caller runs', () => {
-    expect(scopeParishes({ units, appointments, unitId: 'g1', callerPersonId: 'gen1' }).map((p) => p.parishId)).toEqual(['p1']);
-    expect(scopeParishes({ units, appointments, unitId: 'r1', callerPersonId: 'head1' }).map((p) => p.parishId)).toEqual(['p2', 'p1']); // sorted by name; vacant parish left out
+  it('every church with a head in post under the unit (parishes and higher units), except ones the caller runs', () => {
+    // sorted by name; vacant parish left out; the caller never pays himself
+    expect(scopeParishes({ units, appointments, unitId: 'g1', callerPersonId: 'gen1' }).map((p) => p.parishId)).toEqual(['a1', 'p1', 's1']);
+    expect(scopeParishes({ units, appointments, unitId: 'r1', callerPersonId: 'head1' }).map((p) => p.parishId)).toEqual(['a1', 'g1', 'p2', 'p1', 's1']);
   });
 });
 

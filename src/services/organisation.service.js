@@ -106,8 +106,8 @@ export async function createUnit(input) {
     name: input.name,
     code: input.code,
     parent: parent?._id ?? null,
-    billingStartPeriod:
-      input.type === 'parish' ? (input.billingStartPeriod ?? periodOf(new Date())) : null,
+    // Every unit is a church that pays upward, so every unit has a month it is expected to start paying.
+    billingStartPeriod: input.billingStartPeriod ?? periodOf(new Date()),
   });
   return unitView(unit);
 }

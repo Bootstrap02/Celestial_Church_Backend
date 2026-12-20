@@ -4,7 +4,7 @@
  * and re-checked years later, even after rules or appointments change.
  */
 import { calculateEarnings, estimateGrossIncome } from './earnings-calculator.js';
-import { resolveEarningChain } from './hierarchy.js';
+import { positionForType, resolveEarningChain } from './hierarchy.js';
 import { levelsForCalculation, ruleInForce } from './financial-rules.js';
 
 /** YYYY-MM of the payment date in Nigerian time (UTC+1), used to group monthly earnings. */
@@ -28,15 +28,21 @@ export function buildPaymentRecord({
     throw new Error('The Paystack fee must be zero or more, and less than the payment.');
   const rule = ruleInForce(rules, paidAt);
   const chain = resolveEarningChain(units, appointments, parishId, paidAt);
+  // A unit pays only the levels above itself (a superintendency pays its general superintendent and
+  // regional head, and so on), so only those levels of the rule apply to this payment.
+  const earnerKeys = new Set(chain.map((entry) => entry.key));
+  const applicableRule = { ...rule, levels: rule.levels.filter((level) => earnerKeys.has(level.key)) };
   const result = calculateEarnings({
     amountKobo: amountKobo - feeKobo,
-    levels: levelsForCalculation(rule, chain),
+    levels: levelsForCalculation(applicableRule, chain),
     rounding: rule.rounding,
   });
+  const payerUnit = units.find((unit) => String(unit.id) === String(parishId));
+  const payerPosition = payerUnit ? positionForType(payerUnit.type) : 'priest';
   const payer = appointments.find(
     (item) =>
       String(item.unitId) === String(parishId) &&
-      item.position === 'priest' &&
+      item.position === payerPosition &&
       (!item.endDate || new Date(item.endDate) > new Date(paidAt)) &&
       new Date(item.startDate) <= new Date(paidAt),
   );

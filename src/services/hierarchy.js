@@ -33,6 +33,17 @@ export class HierarchyError extends Error {
 
 const levelIndex = (type) => LEVELS.findIndex((level) => level.type === type);
 
+/**
+ * The post held by whoever heads a unit of this type. The authority goes with the PLACE: whoever is
+ * appointed to a Superintendency is its Superintendent, and the next person appointed there takes
+ * over the title and the place together.
+ */
+export function positionForType(type) {
+  const index = levelIndex(type);
+  if (index === -1) throw new HierarchyError(`Unknown unit type: ${type}`, 'INVALID_UNIT_TYPE');
+  return LEVELS[index].position;
+}
+
 /** The type a unit's parent must have, or null for the top level. */
 export function parentTypeFor(type) {
   const index = levelIndex(type);
@@ -111,19 +122,22 @@ export function isCurrent(appointment, date = new Date()) {
 }
 
 /**
- * Who holds each earning level above a parish on a given date.
+ * Who holds each earning level above a paying unit on a given date.
  * Returns levels from the first earner above the parish upward, ready for calculateEarnings:
  *   [{ key: 'archdiocese', unitId, beneficiaryId }, ...]
  * `beneficiaryId` is null where the level is vacant (its percentage still applies and stays
- * in the central account). The parish itself is not included: the shepherd only pays.
+ * in the central account). The paying unit itself is not included: its head only pays.
  *
  * @param units         [{ id, type, parentId }]
  * @param appointments  [{ unitId, personId, position, startDate, endDate }]
  */
-export function resolveEarningChain(units, appointments, parishId, date = new Date()) {
-  const chain = ancestorsOf(units, parishId);
-  if (chain.length === 0) throw new HierarchyError('Parish not found.', 'NOT_FOUND');
-  if (chain[0].type !== 'parish') throw new HierarchyError('Payments are made by a parish.');
+export function resolveEarningChain(units, appointments, payerUnitId, date = new Date()) {
+  const chain = ancestorsOf(units, payerUnitId);
+  if (chain.length === 0) throw new HierarchyError('Unit not found.', 'NOT_FOUND');
+  // Every unit is a church that pays upward: a parish, and also a superintendency, a general
+  // superintendency or a region run by its head. A unit pays only the levels ABOVE itself.
+  const payerIndex = levelIndex(chain[0].type);
+  if (payerIndex === -1) throw new HierarchyError('This unit cannot make payments.');
 
   const holderOf = (unit) => {
     const level = LEVELS[levelIndex(unit.type)];
@@ -143,29 +157,30 @@ export function resolveEarningChain(units, appointments, parishId, date = new Da
     return holders[0]?.personId ?? null;
   };
 
-  // Nobody earns from the parish they run themselves: an officer above parish level who is also this
-  // parish's shepherd pays like any shepherd, and his level counts as vacant for THIS parish only (that
+  // Nobody earns from the church they head themselves: an officer above this unit's level who also
+  // heads THIS unit pays like any shepherd, and his level counts as vacant for this unit only (that
   // share stays in the central account; levels are never skipped).
-  const parishPriests = appointments
+  const payerPosition = LEVELS[payerIndex].position;
+  const payerHeads = appointments
     .filter(
       (item) =>
         String(item.unitId) === String(chain[0].id) &&
-        item.position === 'priest' &&
+        item.position === payerPosition &&
         isCurrent(item, date),
     )
     .map((item) => String(item.personId));
 
-  // Walk up, and fill any missing intermediate level as vacant so no level is skipped.
+  // Walk up from the level above the payer, and fill any missing intermediate level as vacant so no level is skipped.
   const earners = [];
-  for (let index = 1; index < LEVELS.length; index += 1) {
+  for (let index = payerIndex + 1; index < LEVELS.length; index += 1) {
     const unit = chain.find((candidate) => candidate.type === LEVELS[index].type);
     const holder = unit ? holderOf(unit) : null;
-    const runsThisParish = holder != null && parishPriests.includes(String(holder));
+    const runsThisUnit = holder != null && payerHeads.includes(String(holder));
     earners.push({
       key: LEVELS[index].position,
       unitId: unit ? String(unit.id) : null,
-      beneficiaryId: runsThisParish ? null : holder,
-      ...(runsThisParish ? { ownParish: true } : {}),
+      beneficiaryId: runsThisUnit ? null : holder,
+      ...(runsThisUnit ? { ownParish: true } : {}),
     });
   }
   return earners;
@@ -178,9 +193,8 @@ export function resolveEarningChain(units, appointments, parishId, date = new Da
  * Returns parish unit ids. A person with several appointments gets the union.
  */
 export function visibleParishIds(units, appointments, personId, date = new Date()) {
-  const parishes = new Set(
-    units.filter((unit) => unit.type === 'parish').map((unit) => String(unit.id)),
-  );
+  // Every unit can pay (a parish, or a superintendency run by its head, and so on).
+  const parishes = new Set(units.map((unit) => String(unit.id)));
   const visible = new Set();
   for (const item of appointments) {
     if (String(item.personId) !== String(personId) || !isCurrent(item, date)) continue;

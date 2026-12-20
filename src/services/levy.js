@@ -18,7 +18,7 @@
  * manual flow, with a ready-made title. The caller states WHERE to pay (`payTo`). Whether the church
  * will later route them to the central account instead is still to be confirmed.
  */
-import { descendantIds, isCurrent } from './hierarchy.js';
+import { descendantIds, isCurrent, positionForType } from './hierarchy.js';
 
 export class LevyError extends Error {
   constructor(message, code = 'INVALID_LEVY', status = 400) {
@@ -91,12 +91,13 @@ export function approverOf({ units, appointments, unitId, callerPersonId = null,
  * by the caller himself is left out (he cannot pay himself).
  */
 export function scopeParishes({ units, appointments, unitId, callerPersonId, date = new Date() }) {
-  const parishes = new Map(units.filter((unit) => unit.type === 'parish').map((unit) => [norm(unit.id), unit]));
+  // Every unit is a church with a head who pays (a parish, or a superintendency run by its Superintendent, ...).
+  const parishes = new Map(units.map((unit) => [norm(unit.id), unit]));
   const result = [];
   for (const id of descendantIds(units, unitId)) {
     const parish = parishes.get(norm(id));
     if (!parish) continue;
-    const shepherd = appointments.find((item) => norm(item.unitId) === norm(id) && item.position === 'priest' && isCurrent(item, date));
+    const shepherd = appointments.find((item) => norm(item.unitId) === norm(id) && item.position === positionForType(parish.type) && isCurrent(item, date));
     if (!shepherd || norm(shepherd.personId) === norm(callerPersonId)) continue;
     result.push({ parishId: norm(id), parishName: parish.name ?? '', payerPersonId: norm(shepherd.personId) });
   }

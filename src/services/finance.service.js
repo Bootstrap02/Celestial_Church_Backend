@@ -161,7 +161,7 @@ export async function createPayment(input, { source, recordedBy }) {
     FinancialRule.find({ status: 'approved' }).lean(),
   ]);
   const parish = await OrganisationUnit.findById(input.parishId);
-  if (!parish || parish.type !== 'parish') throw fail('Parish not found.', 'NOT_FOUND', 404);
+  if (!parish) throw fail('Church not found.', 'NOT_FOUND', 404);
   // Any payment settles the oldest unpaid month first (the parish's backlog), unless a month is chosen.
   const earlier = await Payment.find({ parish: parish._id })
     .select('amountKobo period coversPeriod')
@@ -361,20 +361,20 @@ export async function myEarnings(actor, { period } = {}) {
 /** Parishes to choose from when entering a payment. Finance staff have no other access to the structure. */
 export async function listParishesForPayment() {
   ensureDatabaseReady();
-  const parishes = await OrganisationUnit.find({ type: 'parish', status: 'active' })
-    .sort({ name: 1 })
-    .limit(1000);
+  // Every unit can pay (a parish, or a superintendency, general superintendency or region run by its head).
+  const parishes = await OrganisationUnit.find({ status: 'active' }).sort({ name: 1 }).limit(1000);
   return parishes.map((parish) => ({
     id: String(parish._id),
     name: parish.name,
     code: parish.code,
+    type: parish.type,
   }));
 }
 
 /** Parishes this person may see invoices for: finance staff all, officers only those under them. */
 async function parishesInScope(actor) {
   if (hasPermission(actor.permissions, 'finance:read')) {
-    return OrganisationUnit.find({ type: 'parish', status: 'active' }).sort({ name: 1 });
+    return OrganisationUnit.find({ status: 'active' }).sort({ name: 1 });
   }
   if (!actor.personId) return [];
   const { units, appointments } = await loadStructure();

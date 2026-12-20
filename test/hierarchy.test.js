@@ -117,8 +117,37 @@ describe('earning chain', () => {
     expect(() => resolveEarningChain(units, two, 'p1')).toThrow(/More than one/);
   });
 
-  it('only accepts a parish as the payer', () => {
-    expect(() => resolveEarningChain(units, full, 'a1')).toThrow(/parish/);
+  it('lets a higher unit pay too: it pays only the levels above itself', () => {
+    const fromSuperintendency = resolveEarningChain(units, full, 's1');
+    expect(fromSuperintendency.map((level) => level.key)).toEqual([
+      'general-superintendent',
+      'regional-head',
+    ]);
+    expect(fromSuperintendency.map((level) => level.beneficiaryId)).toEqual(['gen1', 'head1']);
+    const fromArchdiocese = resolveEarningChain(units, full, 'a1');
+    expect(fromArchdiocese.map((level) => level.key)).toEqual([
+      'superintendent',
+      'general-superintendent',
+      'regional-head',
+    ]);
+    expect(resolveEarningChain(units, full, 'g1').map((level) => level.key)).toEqual(['regional-head']);
+  });
+
+  it('a region pays nobody: its whole payment stays central', () => {
+    expect(resolveEarningChain(units, full, 'r1')).toEqual([]);
+  });
+
+  it('the head of a unit never earns from his own unit, but those above him do', () => {
+    // sup1 also heads the superintendency s1 (he is its Superintendent): nothing to himself.
+    const chain = resolveEarningChain(units, full, 's1');
+    expect(chain.find((level) => level.key === 'superintendent')).toBeUndefined();
+    // The title goes with the place: a new Superintendent is paid from the same place's parishes.
+    const replaced = [
+      ...full.filter((a) => a.position !== 'superintendent'),
+      appt('s1', 'sup2', 'superintendent', { startDate: '2026-06-01' }),
+    ];
+    expect(resolveEarningChain(units, replaced, 'p1', '2026-07-01').find((l) => l.key === 'superintendent').beneficiaryId).toBe('sup2');
+    expect(resolveEarningChain(units, replaced, 'p1', '2026-05-01').find((l) => l.key === 'superintendent').beneficiaryId).toBe(null);
   });
 
   it('feeds the earnings calculator: 5% of 50,000 then 5% of what remains, vacant stays central', () => {
@@ -140,12 +169,12 @@ describe('jurisdiction', () => {
   it('shows a priest only his own parish', () => {
     expect(visibleParishIds(units, full, 'priest1')).toEqual(['p1']);
   });
-  it('shows an archdiocese every parish under him, and no others', () => {
-    expect(visibleParishIds(units, full, 'arch1').sort()).toEqual(['p1', 'p2']);
+  it('shows an archdiocese his own unit and every parish under him, and no others', () => {
+    expect(visibleParishIds(units, full, 'arch1').sort()).toEqual(['a1', 'p1', 'p2']);
     expect(canSeeParish(units, full, 'arch1', 'p3')).toBe(false);
   });
   it('shows the regional head everything', () => {
-    expect(visibleParishIds(units, full, 'head1')).toHaveLength(3);
+    expect(visibleParishIds(units, full, 'head1')).toHaveLength(8);
   });
   it('shows nothing to people with no appointment or an ended one', () => {
     expect(visibleParishIds(units, full, 'nobody')).toEqual([]);
@@ -154,6 +183,6 @@ describe('jurisdiction', () => {
   });
   it('adds up several appointments', () => {
     const both = [...full, appt('a2', 'arch1', 'archdiocese')];
-    expect(visibleParishIds(units, both, 'arch1').sort()).toEqual(['p1', 'p2', 'p3']);
+    expect(visibleParishIds(units, both, 'arch1').sort()).toEqual(['a1', 'a2', 'p1', 'p2', 'p3']);
   });
 });

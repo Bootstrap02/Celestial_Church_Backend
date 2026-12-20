@@ -16,7 +16,7 @@ import { VirtualAccount } from '../models/virtual-account.model.js';
 import { createPayment } from './finance.service.js';
 import { notify } from './notification.service.js';
 import { formatNaira } from '../utils/money.js';
-import { visibleParishIds } from './hierarchy.js';
+import { positionForType, visibleParishIds } from './hierarchy.js';
 import { loadStructure } from './organisation.service.js';
 
 /** A fee is used only when it is a whole number of kobo, not negative, and less than the payment. */
@@ -56,9 +56,11 @@ const accountView = (account, parish) => ({
 // ---- virtual accounts ----------------------------------------------------------------------
 
 async function currentPriest(parishId) {
+  // The head of the unit: a parish's shepherd, or the Superintendent of a superintendency, and so on.
+  const unit = await OrganisationUnit.findById(parishId).select('type');
   const appointment = await Appointment.findOne({
     unit: parishId,
-    position: 'priest',
+    position: unit ? positionForType(unit.type) : 'priest',
     endDate: null,
   }).populate('person');
   return appointment?.person ?? null;
@@ -68,8 +70,7 @@ async function currentPriest(parishId) {
 export async function provisionVirtualAccount(parishId, actor) {
   ensureDatabaseReady();
   const parish = await OrganisationUnit.findById(parishId);
-  if (!parish || parish.type !== 'parish')
-    throw new PaystackServiceError('Parish not found.', 'NOT_FOUND', 404);
+  if (!parish) throw new PaystackServiceError('Church not found.', 'NOT_FOUND', 404);
   const existing = await VirtualAccount.findOne({ parish: parish._id });
   if (existing) return accountView(existing, parish);
 
@@ -124,7 +125,6 @@ export async function provisionMissingAccounts(actor, { limit = 20 } = {}) {
   // Parishes that cannot get an account yet (no shepherd, no email) must not use up the batch, or
   // they would be retried first every time and starve the rest. So go on until `limit` are created.
   const parishes = await OrganisationUnit.find({
-    type: 'parish',
     status: 'active',
     _id: { $nin: have },
   }).sort({ name: 1 });
@@ -171,7 +171,7 @@ export async function listAccounts() {
   ensureDatabaseReady();
   const [accounts, parishes] = await Promise.all([
     VirtualAccount.find({}).sort({ createdAt: -1 }).limit(1000),
-    OrganisationUnit.find({ type: 'parish' }).select('name'),
+    OrganisationUnit.find({}).select('name'),
   ]);
   const nameOf = new Map(parishes.map((parish) => [String(parish._id), parish]));
   return {
@@ -378,8 +378,7 @@ export async function assignUnmatched(eventId, { parishId }, actor) {
       'NOT_ASSIGNABLE',
     );
   const parish = await OrganisationUnit.findById(parishId).select('type name');
-  if (!parish || parish.type !== 'parish')
-    throw new PaystackServiceError('Choose a parish.', 'NOT_FOUND', 404);
+  if (!parish) throw new PaystackServiceError('Choose a church.', 'NOT_FOUND', 404);
 
   const check = await getPaystackProvider().verifyPayment(event.reference);
   if (
