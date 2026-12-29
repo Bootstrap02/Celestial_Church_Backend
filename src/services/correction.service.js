@@ -205,8 +205,6 @@ async function prepareReplacement(original, changes) {
     coversPeriod,
     parishId: String(original.parish),
     amountKobo: changes.amountKobo ?? original.amountKobo,
-    // Keep the original fee only when the amount is unchanged.
-    feeKobo: changes.amountKobo === undefined ? (original.feeKobo ?? 0) : 0,
     paidAt: new Date(changes.paidAt ?? original.paidAt),
     units,
     appointments,

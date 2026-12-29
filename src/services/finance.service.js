@@ -46,7 +46,6 @@ const paymentView = (payment) => ({
   parishId: String(payment.parish),
   payerPersonId: payment.payer ? String(payment.payer) : null,
   amountKobo: payment.amountKobo,
-  feeKobo: payment.feeKobo ?? 0,
   estimatedIncomeKobo: payment.estimatedIncomeKobo,
   paidAt: new Date(payment.paidAt).toISOString(),
   period: payment.period,
@@ -68,7 +67,6 @@ const paymentView = (payment) => ({
   reversalOf: payment.reversalOf ? String(payment.reversalOf) : null,
   note: payment.note,
   recordedBy: payment.recordedBy ? String(payment.recordedBy) : null,
-  automatic: payment.source === 'paystack',
   createdAt: payment.createdAt ? new Date(payment.createdAt).toISOString() : null,
 });
 
@@ -138,21 +136,21 @@ export async function decideRule(ruleId, { decision, note = '' }, actor) {
 
 // ---- payments ---------------------------------------------------------------------------
 
-/** Entering a payment (history now, Paystack later). Shares are worked out and stored once. */
+/** Finance staff entering a payment by hand (history). Shares are worked out and stored once. */
 export async function recordPayment(input, actor) {
   return createPayment(input, { source: 'manual-history', recordedBy: actor.id });
 }
 
 /**
- * Shared by manual entry and the Paystack webhook. `source` says which; `recordedBy` is null for
- * automatic payments. Shares and the month settled are worked out here, once, and stored.
+ * Shared by manual entry and the confirmation of a submitted payment. `source` says which.
+ * Shares and the month settled are worked out here, once, and stored.
  */
 export async function createPayment(input, { source, recordedBy }) {
   ensureDatabaseReady();
   const paidAt = new Date(input.paidAt);
   if (Number.isNaN(paidAt.getTime()))
     throw fail('Choose a valid payment date.', 'VALIDATION_ERROR', 400);
-  // A small allowance for clock differences with Paystack; manual entries may not be future-dated.
+  // A small allowance for clock differences; a payment may not be future-dated.
   if (paidAt.getTime() > Date.now() + 5 * 60 * 1000)
     throw fail('A payment cannot be dated in the future.', 'VALIDATION_ERROR', 400);
 
@@ -182,7 +180,6 @@ export async function createPayment(input, { source, recordedBy }) {
     coversPeriod,
     parishId: input.parishId,
     amountKobo: input.amountKobo,
-    feeKobo: input.feeKobo ?? 0,
     paidAt,
     units,
     appointments,
@@ -197,7 +194,7 @@ export async function createPayment(input, { source, recordedBy }) {
   return paymentView(payment);
 }
 
-/** Writes one ledger record built by buildPaymentRecord. Used by manual entry, Paystack and corrections. */
+/** Writes one ledger record built by buildPaymentRecord. Used by manual entry, confirmed submissions and corrections. */
 export function insertPayment(
   record,
   { source, reference = null, note = '', recordedBy, correctionOf = null },

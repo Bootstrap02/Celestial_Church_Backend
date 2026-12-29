@@ -1,6 +1,6 @@
 /**
  * Pure rules for "called payments" (a regional head or general superintendent calls the parishes
- * under him to pay a set amount for a stated reason, e.g. Christmas). No database, no Paystack:
+ * under him to pay a set amount for a stated reason, e.g. Christmas). No database, no payment gateway:
  * the money is paid to the person who called it and is confirmed by hand. It has nothing to do
  * with the central account or the earnings shares.
  *
@@ -15,8 +15,10 @@
  *    caller CONFIRMS it, or declines it with a reason. He may also record cash he received himself.
  *
  * Standing payments (Thanksgiving for adults, Thanksgiving for children, Christmas) use this same
- * manual flow, with a ready-made title. The caller states WHERE to pay (`payTo`). Whether the church
- * will later route them to the central account instead is still to be confirmed.
+ * receipt flow, with a ready-made title, but the money goes to the church's CENTRAL account (from the
+ * environment file) and a finance admin or the Pastor confirms it, exactly like a monthly payment.
+ * A "called" payment is paid to the account the caller states, and the caller confirms it, because
+ * the money lands with him (church decision, 2026-12-28; the church may change this later).
  */
 import { descendantIds, isCurrent, positionForType } from './hierarchy.js';
 
@@ -36,6 +38,10 @@ export const LEVY_KIND_LABELS = Object.freeze({
   'thanksgiving-children': 'Thanksgiving (children)',
   christmas: 'Christmas',
 });
+/** Kinds that go to the central account and are confirmed by finance (not by the person who called them). */
+export const FINANCE_CONFIRMED_KINDS = Object.freeze(['thanksgiving-adult', 'thanksgiving-children', 'christmas']);
+export const confirmedByFinance = (kind) => FINANCE_CONFIRMED_KINDS.includes(kind);
+
 export const LEVY_STATUSES = Object.freeze(['awaiting-approval', 'open', 'declined', 'closed', 'cancelled']);
 export const ENTRY_STATUSES = Object.freeze(['owing', 'submitted', 'confirmed', 'declined']);
 
@@ -104,14 +110,16 @@ export function scopeParishes({ units, appointments, unitId, callerPersonId, dat
   return result.sort((a, b) => a.parishName.localeCompare(b.parishName));
 }
 
-export function validateLevyInput(input, now = new Date()) {
+/** `defaultPayTo` is the central account text, used when a standing payment names no other account. */
+export function validateLevyInput(input, now = new Date(), { defaultPayTo = '' } = {}) {
   const kind = input?.kind ?? 'called';
   if (!LEVY_KINDS.includes(kind)) throw new LevyError('Unknown kind of payment.');
   let title = String(input?.title ?? '').trim();
   // The standing payments come with a ready-made title (the caller may still change it).
   if (!title && kind !== 'called') title = `${LEVY_KIND_LABELS[kind]} ${now.getUTCFullYear()}`;
   const reason = String(input?.reason ?? '').trim();
-  const payTo = String(input?.payTo ?? '').trim();
+  let payTo = String(input?.payTo ?? '').trim();
+  if (!payTo && kind !== 'called') payTo = String(defaultPayTo).trim();
   if (title.length < 3 || title.length > 120) throw new LevyError('Give the payment a title of 3 to 120 characters, for example "Christmas offering".');
   if (reason.length > 1000) throw new LevyError('The reason is too long (1000 characters at most).');
   if (payTo.length < 5 || payTo.length > 300) throw new LevyError('Say where the money is to be paid (bank, account name and number, or who to give it to), 5 to 300 characters.', 'PAY_TO_REQUIRED');
@@ -162,6 +170,18 @@ export function assertCaller({ levy, actorPersonId }) {
   if (norm(levy.createdByPersonId) !== norm(actorPersonId)) throw new LevyError('Only the person who called this payment can do that.', 'NOT_CALLER', 403);
 }
 
+/**
+ * Who may confirm or decline a payment on this call: a finance admin or the Pastor for the standing
+ * payments (money in the central account), the caller for a called payment (money in his account).
+ */
+export function assertCanConfirm({ levy, actorPersonId, financeConfirmer = false }) {
+  if (confirmedByFinance(levy.kind)) {
+    if (!financeConfirmer) throw new LevyError('This payment goes to the church account, so a finance admin or the Pastor confirms it.', 'NOT_CONFIRMER', 403);
+    return;
+  }
+  assertCaller({ levy, actorPersonId });
+}
+
 function assertOpen(levy) {
   if (levy.status !== 'open') throw new LevyError('This call is not open for payments.', 'LEVY_NOT_OPEN', 409);
 }
@@ -180,9 +200,9 @@ export function submitEntry({ levy, entry, actorPersonId, reference = '', receip
 }
 
 /** The caller confirms or declines a reported payment. */
-export function decideEntry({ levy, entry, action, actorPersonId, note = '' }) {
+export function decideEntry({ levy, entry, action, actorPersonId, note = '', financeConfirmer = false }) {
   assertOpen(levy);
-  assertCaller({ levy, actorPersonId });
+  assertCanConfirm({ levy, actorPersonId, financeConfirmer });
   if (!['confirm', 'decline'].includes(action)) throw new LevyError('Unknown action.');
   if (entry.status !== 'submitted') throw new LevyError('Only a reported payment can be confirmed or declined.', 'NOT_SUBMITTED', 409);
   const text = String(note).trim();
@@ -191,9 +211,9 @@ export function decideEntry({ levy, entry, action, actorPersonId, note = '' }) {
 }
 
 /** The caller records money he received himself (cash, or a transfer the shepherd never reported). */
-export function recordReceived({ levy, entry, actorPersonId, note = '' }) {
+export function recordReceived({ levy, entry, actorPersonId, note = '', financeConfirmer = false }) {
   assertOpen(levy);
-  assertCaller({ levy, actorPersonId });
+  assertCanConfirm({ levy, actorPersonId, financeConfirmer });
   if (entry.status === 'confirmed') throw new LevyError('This payment is already confirmed.', 'ENTRY_LOCKED', 409);
   return { status: 'confirmed', decisionNote: String(note).trim().slice(0, 500) || 'Recorded by the person who called the payment.' };
 }

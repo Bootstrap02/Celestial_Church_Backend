@@ -74,10 +74,10 @@ else line('FAIL', 'who am I', `status ${me.status}`);
 
 // 4. Every screen's data call, read only. 403 means "this role may not see it" and is fine.
 const checks = [
-  ['people', '/people?limit=1'], ['shepherds', '/shepherds?limit=1'], ['user accounts', '/users?limit=1'], ['church structure', '/organisation/units'], ['financial rules', '/finance/rules'], ['parish payment accounts', '/finance/payment-accounts'], ['unmatched payments', '/finance/unmatched-payments'], ['sign-in log', '/audit/sign-ins'], ['audit log', '/audit'],
+  ['people', '/people?limit=1'], ['shepherds', '/shepherds?limit=1'], ['user accounts', '/users?limit=1'], ['church structure', '/organisation/units'], ['financial rules', '/finance/rules'], ['unmatched payments', '/finance/unmatched-payments'], ['sign-in log', '/audit/sign-ins'], ['audit log', '/audit'],
   ['payments', '/finance/payments?limit=1'], ['unpaid months', '/finance/arrears'], ['my earnings', '/finance/earnings/me'],
-  ['payment account (mine)', '/finance/my-payment-account'], ['monthly report', `/finance/reports/monthly?period=${new Date().toISOString().slice(0, 7)}`],
-  ['payout timetable', '/payouts/schedule'], ['failed transfers', '/payouts/problems'], ['corrections', '/corrections'],
+  ['payments to confirm', '/remittances'], ['monthly report', `/finance/reports/monthly?period=${new Date().toISOString().slice(0, 7)}`],
+  ['payout timetable', '/payouts/schedule'], ['corrections', '/corrections'],
   ['called payments', '/levies'], ['called payment options', '/levies/options'], ['notifications', '/notifications'],
 ];
 for (const [name, path] of checks) {

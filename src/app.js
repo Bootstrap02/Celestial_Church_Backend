@@ -17,8 +17,7 @@ import changeRequestRoutes from './routes/change-request.routes.js';
 import financeRoutes from './routes/finance.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import organisationRoutes from './routes/organisation.routes.js';
-import paymentAccountRoutes from './routes/payment-account.routes.js';
-import webhookRoutes from './routes/webhook.routes.js';
+import remittanceRoutes from './routes/remittance.routes.js';
 import levyRoutes from './routes/levy.routes.js';
 import payoutRoutes from './routes/payout.routes.js';
 import schedulerRoutes from './routes/scheduler.routes.js';
@@ -42,16 +41,7 @@ app.use(
     credentials: true,
   }),
 );
-// Paystack signs the exact bytes it sends, so keep them for signature checking.
-app.use(
-  express.json({
-    limit: '1mb',
-    verify: (request, _response, buffer) => {
-      if (request.originalUrl.startsWith('/api/v1/webhooks/'))
-        request.rawBody = Buffer.from(buffer);
-    },
-  }),
-);
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(cookieParser());
 app.use('/api', apiLimiter);
@@ -70,8 +60,7 @@ app.use('/api/v1/change-requests', changeRequestRoutes);
 app.use('/api/v1/corrections', correctionRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/organisation', organisationRoutes);
-app.use('/api/v1/webhooks', webhookRoutes);
-app.use('/api/v1/finance', paymentAccountRoutes);
+app.use('/api/v1/remittances', remittanceRoutes);
 app.use('/api/v1/finance', financeRoutes);
 app.use('/api/v1/levies', levyRoutes);
 app.use('/api/v1/payouts', payoutRoutes);

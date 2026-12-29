@@ -108,7 +108,8 @@ router.post(
 for (const action of ['confirm', 'decline', 'record']) {
   router.post(
     `/:id/entries/:parishId/${action}`,
-    authorize({ permissions: ['levy:create'] }),
+    // The caller confirms a called payment; a finance admin or the Pastor confirms the standing ones (checked in the service).
+    authorize({ permissions: ['self:read'] }),
     send(
       (request) =>
         decidePayment(

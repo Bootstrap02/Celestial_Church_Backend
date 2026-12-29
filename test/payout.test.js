@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assertCanDecide,
   assertPeriodClosed,
   computePayout,
   diffLines,
@@ -102,13 +101,5 @@ describe('detecting a stale approval', () => {
       { personId: 'c', preparedKobo: 0, currentKobo: 10 },
     ]);
     expect(diffLines(a, a)).toEqual([]);
-  });
-});
-
-describe('deciding', () => {
-  it('only a pending payout can be decided', () => {
-    expect(() => assertCanDecide({ status: 'pending' })).not.toThrow();
-    expect(() => assertCanDecide({ status: 'approved' })).toThrow(/already/);
-    expect(() => assertCanDecide({ status: 'rejected' })).toThrow(/already/);
   });
 });

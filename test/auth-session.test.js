@@ -69,7 +69,12 @@ describe('login', () => {
     expect(account.refreshSessions).toHaveLength(1);
     expect(account.refreshSessions[0].tokenHash).toBe(hashToken(session.refreshToken));
     expect(account.refreshSessions[0].tokenHash).not.toBe(session.refreshToken);
-    expect(session.user.permissions).toEqual(['self:read', 'payment:read', 'correction:request']);
+    expect(session.user.permissions).toEqual([
+      'self:read',
+      'payment:read',
+      'payment:submit',
+      'correction:request',
+    ]);
     expect(session.user).not.toHaveProperty('passwordHash');
   });
 

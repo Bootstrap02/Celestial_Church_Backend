@@ -59,8 +59,9 @@ describe('every unit can pay upward', () => {
     expect(record.payerPersonId).toBe('head');
   });
 
-  it('the fee still comes off first for a higher unit', () => {
-    const record = buildPaymentRecord({ ...base, parishId: 's1', feeKobo: 30_000 });
-    expect(record.lines[0].shareKobo).toBe(Math.round((5_000_000 - 30_000) * 0.05));
+  it('no fee is taken off: the sharing starts from the full amount for a higher unit', () => {
+    const record = buildPaymentRecord({ ...base, parishId: 's1' });
+    expect(record.feeKobo).toBe(0);
+    expect(record.lines[0].shareKobo).toBe(Math.round(5_000_000 * 0.05));
   });
 });

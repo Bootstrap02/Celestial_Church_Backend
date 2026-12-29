@@ -1,7 +1,7 @@
 # Wiring day: connect the real frontend to the real backend
 
 Do these in order. Tick each one. Stop and tell Claude at the first thing that fails, with the exact message.
-No real money moves anywhere in this checklist (`PAYSTACK_MODE=mock`).
+No payment provider is connected; no money moves from this system.
 
 ## A. Before you start
 - [ ] New MongoDB user created, old one deleted. Cloudinary secret rotated. (docs/deployment.md, step 1)
@@ -45,7 +45,9 @@ SMOKE_EMAIL=<first admin email> SMOKE_PASSWORD='<password>' npm run smoke-test
 - [ ] As the Accountant General: open Reports (monthly Excel) and Parish record (search by shepherd and by parish).
 - [ ] Prepare a payout for the month, audit it, approve it. Nothing is sent (mock mode).
 
-## G. Only then: Paystack test mode
-Follow docs/deployment.md, section 5 and 5b. Switch `PAYSTACK_MODE` to `test`, add the test keys and the webhook link
-`https://<service>.onrender.com/api/v1/webhooks/paystack`, and run one full month with test money, including one deliberately failed transfer.
+## G. Receipts and the bank letter
+- [ ] Set `CHURCH_ACCOUNT_*` on Render. As a parish head: Pay, enter an amount and a receipt picture. Finance receives the email.
+- [ ] As a finance admin: Payments to confirm, confirm it. It appears under Payments and in earnings.
+- [ ] Prepare the payout; approve as Accountant General, Director of Admin, Pastor (three different accounts).
+- [ ] Download the bank letter and Excel list; mark Sent to bank; record the bank confirmation.
 Leave `SCHEDULER_ENABLED=false` until the manual run has worked once.

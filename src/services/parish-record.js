@@ -40,16 +40,14 @@ function kindOf(payment) {
  * @param parish   { id, name, code, billingStartPeriod, regionName, priestName }
  * @param payments ledger rows { id, paidAt, period, coversPeriod, amountKobo, estimatedIncomeKobo, source,
  *                 reference, note, reversalOf, correctionOf, lines:[{key, shareKobo}], unclaimedKobo, centralKobo }
- * @param account  { accountNumber, bankName } | null
  */
-export function buildParishRecord({ parish, payments, currentPeriod, account = null }) {
+export function buildParishRecord({ parish, payments, currentPeriod }) {
   const sorted = [...payments].sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt));
   const totals = {
     receivedKobo: 0,
     estimatedIncomeKobo: 0,
     unclaimedKobo: 0,
     centralKobo: 0,
-    feeKobo: 0,
     shares: Object.fromEntries(EARNER_KEYS.map((key) => [key, 0])),
   };
   const months = new Map();
@@ -58,7 +56,6 @@ export function buildParishRecord({ parish, payments, currentPeriod, account = n
     totals.estimatedIncomeKobo += payment.estimatedIncomeKobo ?? 0;
     totals.unclaimedKobo += payment.unclaimedKobo ?? 0;
     totals.centralKobo += payment.centralKobo ?? 0;
-    totals.feeKobo += payment.feeKobo ?? 0;
     for (const line of payment.lines ?? [])
       if (line.key in totals.shares) totals.shares[line.key] += line.shareKobo;
     const month = months.get(payment.period) ?? {
@@ -85,7 +82,6 @@ export function buildParishRecord({ parish, payments, currentPeriod, account = n
       priestName: parish.priestName ?? 'Vacant',
       billingStartPeriod: parish.billingStartPeriod ?? null,
     },
-    account: account ? { accountNumber: account.accountNumber, bankName: account.bankName } : null,
     totals,
     months: [...months.values()].sort((a, b) => b.period.localeCompare(a.period)),
     unpaid: invoice.unpaid,
@@ -107,7 +103,7 @@ export function buildParishRecord({ parish, payments, currentPeriod, account = n
 const money = (kobo) => kobo / 100;
 const KIND_LABEL = { payment: 'Payment', reversal: 'Reversal', correction: 'Corrected payment' };
 const SOURCE_LABEL = {
-  paystack: 'Paystack',
+  receipt: 'Receipt confirmed by finance',
   'manual-history': 'Entered by staff',
   correction: 'Correction',
 };
@@ -121,12 +117,6 @@ export function parishRecordToXlsx(record) {
     ['Region', parish.region],
     ['Parish shepherd', parish.priestName],
     ['Billing started', parish.billingStartPeriod ?? ''],
-    [
-      'Payment account',
-      record.account
-        ? `${record.account.accountNumber} (${record.account.bankName})`
-        : 'Not created yet',
-    ],
     ['Months unpaid', { v: record.unpaid.length, type: 'int' }],
     ['Total received (₦)', { v: money(totals.receivedKobo), type: 'money' }],
     ['Estimated income (₦)', { v: money(totals.estimatedIncomeKobo), type: 'money' }],
@@ -136,7 +126,6 @@ export function parishRecordToXlsx(record) {
     ]),
     ['Unclaimed, vacant levels (₦)', { v: money(totals.unclaimedKobo), type: 'money' }],
     ['Stays in central account (₦)', { v: money(totals.centralKobo), type: 'money' }],
-    ['Paystack fees (₦)', { v: money(totals.feeKobo), type: 'money' }],
   ];
   const months = [
     ['Month received', 'Payments', 'Received (₦)'],

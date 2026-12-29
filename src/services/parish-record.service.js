@@ -3,7 +3,6 @@ import { Appointment } from '../models/appointment.model.js';
 import { OrganisationUnit } from '../models/organisation-unit.model.js';
 import { Payment } from '../models/payment.model.js';
 import { Person } from '../models/person.model.js';
-import { VirtualAccount } from '../models/virtual-account.model.js';
 import { ancestorsOf } from './hierarchy.js';
 import { periodOf } from './payment-record.js';
 import { buildParishRecord, parishRecordToXlsx, searchParishes } from './parish-record.js';
@@ -55,11 +54,10 @@ async function load(parishId) {
   if (!mongoose.isValidObjectId(parishId)) throw fail('Parish not found.', 'NOT_FOUND', 404);
   const parish = await OrganisationUnit.findOne({ _id: parishId }).lean();
   if (!parish) throw fail('Parish not found.', 'NOT_FOUND', 404);
-  const [rows, unitRows, shepherds, account] = await Promise.all([
+  const [rows, unitRows, shepherds] = await Promise.all([
     Payment.find({ parish: parish._id }).lean(),
     OrganisationUnit.find({}).select('type name parent').lean(),
     priestNames(),
-    VirtualAccount.findOne({ parish: parish._id, status: 'active' }).lean(),
   ]);
   const units = unitRows.map((u) => ({
     id: String(u._id),
@@ -91,11 +89,9 @@ async function load(parishId) {
       correctionOf: row.correctionOf,
       unclaimedKobo: row.unclaimedKobo,
       centralKobo: row.centralKobo,
-      feeKobo: row.feeKobo ?? 0,
       lines: row.lines.map((l) => ({ key: l.key, shareKobo: l.shareKobo })),
     })),
     currentPeriod: periodOf(new Date()),
-    account: account ? { accountNumber: account.accountNumber, bankName: account.bankName } : null,
   });
 }
 

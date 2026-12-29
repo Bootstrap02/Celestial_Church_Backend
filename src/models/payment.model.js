@@ -23,14 +23,17 @@ const paymentSchema = new mongoose.Schema(
     },
     payer: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null, index: true },
     amountKobo: { type: Number, required: true },
+    // Always 0 now (no card or gateway fee is taken off). Kept so older records still read the same.
     feeKobo: { type: Number, default: 0 },
     estimatedIncomeKobo: { type: Number, required: true },
     paidAt: { type: Date, required: true, index: true },
     period: { type: String, required: true, match: /^\d{4}-\d{2}$/, index: true },
     // The month this payment settles (a backlog payment covers an older month than it was paid in).
     coversPeriod: { type: String, required: true, match: /^\d{4}-\d{2}$/, index: true },
-    source: { type: String, enum: ['manual-history', 'paystack', 'correction'], required: true },
-    reference: { type: String, trim: true, default: null }, // Paystack reference or receipt number
+    // manual-history: entered by finance staff. receipt: submitted by the payer with a receipt, then
+    // confirmed by a finance admin or the Pastor. correction: made by an approved correction.
+    source: { type: String, enum: ['manual-history', 'receipt', 'correction'], required: true },
+    reference: { type: String, trim: true, default: null }, // the bank's reference or receipt number
     rule: { type: mongoose.Schema.Types.ObjectId, ref: 'FinancialRule', required: true },
     ruleSnapshot: { type: mongoose.Schema.Types.Mixed, required: true },
     lines: { type: [lineSchema], required: true },
@@ -47,13 +50,13 @@ const paymentSchema = new mongoose.Schema(
     // Set on the replacement record made by an approved correction.
     correctionOf: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', default: null },
     note: { type: String, trim: true, maxlength: 1000, default: '' },
-    // null for payments recorded automatically from a Paystack webhook (source 'paystack').
+    // The finance admin or Pastor who confirmed or entered it.
     recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'UserAccount', default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false }, toJSON: { versionKey: false } },
 );
 
-// A reference (receipt number / Paystack reference) may be used once, so nothing is entered twice.
+// A reference (the bank's transaction or receipt number) may be used once, so nothing is entered twice.
 paymentSchema.index(
   { reference: 1 },
   { unique: true, partialFilterExpression: { reference: { $type: 'string' } } },

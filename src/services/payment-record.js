@@ -16,16 +16,12 @@ export function periodOf(date) {
 export function buildPaymentRecord({
   parishId,
   amountKobo,
-  feeKobo = 0,
   paidAt,
   units,
   appointments,
   rules,
   coversPeriod,
 }) {
-  // The Paystack fee comes off first; the sharing starts from what is left (church decision, 2026-12-17).
-  if (!Number.isSafeInteger(feeKobo) || feeKobo < 0 || feeKobo >= amountKobo)
-    throw new Error('The Paystack fee must be zero or more, and less than the payment.');
   const rule = ruleInForce(rules, paidAt);
   const chain = resolveEarningChain(units, appointments, parishId, paidAt);
   // A unit pays only the levels above itself (a superintendency pays its general superintendent and
@@ -33,7 +29,7 @@ export function buildPaymentRecord({
   const earnerKeys = new Set(chain.map((entry) => entry.key));
   const applicableRule = { ...rule, levels: rule.levels.filter((level) => earnerKeys.has(level.key)) };
   const result = calculateEarnings({
-    amountKobo: amountKobo - feeKobo,
+    amountKobo,
     levels: levelsForCalculation(applicableRule, chain),
     rounding: rule.rounding,
   });
@@ -50,8 +46,8 @@ export function buildPaymentRecord({
     parishId: String(parishId),
     payerPersonId: payer ? String(payer.personId) : null,
     amountKobo,
-    // Paystack's charge, taken off before the sharing. Zero for hand-entered payments.
-    feeKobo,
+    // No fee is taken off any more (payments are made by bank transfer). Kept at 0 for older records.
+    feeKobo: 0,
     // What the shepherd's income is taken to be. A figure for reports, never a verified one.
     estimatedIncomeKobo: estimateGrossIncome(amountKobo, rule.submissionRateBp, rule.rounding),
     paidAt: new Date(paidAt),

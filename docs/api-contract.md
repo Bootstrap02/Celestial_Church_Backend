@@ -78,31 +78,28 @@ Each person is paid what they earned in the month (money received that month, re
 | GET | /payouts | `payout:read` (financial admin, Accountant General) |
 | POST | /payouts | `payout:prepare`; `{period:'2026-10'}`; only finished months (409 `PERIOD_NOT_CLOSED`); one live list per month (409 `PAYOUT_EXISTS`) |
 | POST | /payouts/:id/approve, /reject | `payout:approve` (Accountant General, Pastor). Approval re-checks the payments: 409 `PAYOUT_STALE` with `details` if anything changed, so reject and prepare again |
-Sending: only `approved` batches can be sent.
+Approval chain: `pending` (waits for the Accountant General, `payout:approve`) -> `awaiting-director` (`payout:approve-director`) -> `awaiting-pastor` (`payout:approve-pastor`; the Pastor holds `*`) -> `approved`. The same account cannot give two approvals (409 `SAME_PERSON`). Any waiting step can reject, with a required `note`. `PAYOUT_STALE` if payments changed since the list was prepared.
 | Method | Path | Permission / notes |
 |---|---|---|
-| POST | /payouts/:id/send | `payout:send` (Accountant General, Pastor). One transfer per person to their CONFIRMED bank details. Blocked (409 `PAYOUT_SEND_BLOCKED`) unless approved and `PAYSTACK_PAYOUTS_ENABLED=true`. Safe to repeat: paid people are skipped, only failed transfers retry (new `-rN` reference). Mock mode sends nothing |
-| GET | /payouts/:id/transfers | `payout:read`; per-person status `pending/success/failed/reversed`, `isReal` is false for mock/test |
-| POST | /payouts/bank-accounts/:personId/confirm | `payout:approve`; bank details must be confirmed once (and again after any change) before a payout reaches them |
+| GET | /payouts/:id/bank-list | `payout:send`; summary: who is listed, who is left out (`no-bank-details` / `not-confirmed`), totals. Only once `approved` |
+| GET | /payouts/:id/bank-letter.pdf | `payout:send`; the letter to the bank with the table and three signature blocks |
+| GET | /payouts/:id/bank-list.xlsx | `payout:send`; the same list as Excel |
+| POST | /payouts/:id/sent-to-bank | `payout:send`; `{note?}`; approved -> `sent-to-bank` |
+| POST | /payouts/:id/bank-confirm | `payout:send`; `{paidOn, bankReference?, note?, receiptImage?}` (a reference or a picture is required); -> `paid` |
+| POST | /payouts/bank-accounts/:personId/confirm | `payout:approve`; bank details must be confirmed once (and again after any change) before a person goes in the letter |
 
-### Payout timetable, failed transfers and parish record
-The server prepares, audits and sends on a fixed monthly timetable (Nigerian time). **A list that the Accountant General has not audited and approved is never sent**, by the scheduler or by hand; approval is re-checked from the database before every group.
-- 1st: the list for the month that just ended is prepared automatically (`automatic: true`), and kept current while it is still `pending`.
-- 6th-7th: the Accountant General audits and approves (or rejects).
-- 15th, 08:00: an approved list goes to Paystack as bulk transfers, 100 people per call, one call per minute (`PAYOUT_*` env settings).
+### Payout timetable and parish record
+The server prepares the list on the 1st and keeps it current while it still waits for the first approval. It never sends or moves money.
 | Method | Path | Permission / notes |
 |---|---|---|
-| GET | /payouts/schedule | `payout:read`; timetable, `stage` per list, send progress, `sendingEnabled`, `mode` |
-| POST | /payouts/:id/send | `payout:send`; "start/continue sending now". 409 `PAYOUT_SEND_BLOCKED` unless approved; the scheduler then carries on 100 a minute |
-| GET | /payouts/problems?period=2026-10 | `payout:read`; `failed` (failed/reversed/stuck, with `reason`, `attempts`) and `noBank` (approved but no confirmed bank details) |
-| POST | /payouts/transfers/:id/retry | `payout:send`; only failed/reversed; new `-rN` reference; never retries an unknown outcome |
+| GET | /payouts/schedule | `payout:read`; timetable, `stage` per list, `account` (the church's account) |
 | POST | /scheduler/tick | header `x-cron-secret` = `CRON_SECRET`; for an outside timer to wake a sleeping host. 401 if unset/wrong |
 | GET | /finance/parishes/search?q= | `finance:read`; by shepherd name, parish name or code |
 | GET | /finance/parishes/:id/record(.xlsx) | `finance:read`; totals, shares by level, months, unpaid months, every ledger row incl. reversals/corrections |
-Each payout line also carries `bank` (`confirmed|unconfirmed|missing`), and each payout `automatic`, `dueAt`, `stage`, `sending`.
+Each payout line also carries `bank` (`confirmed|unconfirmed|missing`), and each payout `approvals`, `waitingFor`, `bankLetterReady`, `bank`, `dueAt`, `stage`.
 
 ## Called payments (`/levies`)
-A superintendent, general superintendent or regional head calls the parishes under him to pay a set amount for a stated reason, including the standing payments (`kind`: `called`, `christmas`, `thanksgiving-adult`, `thanksgiving-children`; the standing kinds get a ready-made title). Paid by hand where the caller says (`payTo`), confirmed by the caller. Separate from the central ledger: no Paystack, no earnings shares. Whether the church later routes the standing payments to the central account instead is still to be confirmed.
+A superintendent, general superintendent or regional head calls the parishes under him to pay a set amount for a stated reason, including the standing payments (`kind`: `called`, `christmas`, `thanksgiving-adult`, `thanksgiving-children`; the standing kinds get a ready-made title). A `called` payment is paid by hand where the caller says (`payTo`) and confirmed by the caller (the money is in his account). Christmas and Thanksgiving go to the church's central account (`CHURCH_ACCOUNT_*`, no `payTo` needed) and are confirmed by a finance admin or the Pastor; the view carries `confirmedBy` (`finance`|`caller`) and `canConfirm`. Separate from the central ledger: no earnings shares.
 | Method | Path | Who / notes |
 |---|---|---|
 | GET | /levies/options | the units this person may call a payment for (empty for everyone else) |
@@ -117,20 +114,19 @@ Receipt pictures are stored in Cloudinary (folder `called-payments`); the link i
 ### Earnings rule: nobody earns from the parish he runs
 An officer above parish level who is also the current shepherd of a parish pays like any shepherd; for THAT parish his level counts as vacant (the share stays in the central account, levels are not skipped). He earns normally from every other parish. Payments already recorded are not recalculated.
 
-## Paystack payment accounts and webhook
-Every parish shepherd pays into his own Paystack dedicated (virtual) account; it settles into the central account the Accountant General sets up in Paystack.
+## Payments by receipt (`/remittances`)
+A unit head pays the church's account (`CHURCH_ACCOUNT_*`), then reports it here. Nothing is recorded until finance confirms.
 | Method | Path | Permission / notes |
 |---|---|---|
-| POST | /finance/payment-accounts/:parishId | `account:provision`; needs a current shepherd with an email (409 `NO_PRIEST`, `PRIEST_EMAIL_REQUIRED`); idempotent |
-| POST | /finance/payment-accounts/provision-missing | `account:provision`; up to 20 per call; `{created, failed, remaining}` |
-| GET | /finance/payment-accounts | `finance:read` |
-| GET | /finance/my-payment-account | any signed-in user with `self:read`; the shepherd's own account, or those of parishes beneath an officer; `isMock` true for demo numbers |
-| GET | /finance/unmatched-payments | `finance:read`; money that arrived but could not be placed |
-| POST | /webhooks/paystack | public; trusted only by the HMAC-SHA512 `x-paystack-signature` of the RAW body (401 otherwise). `charge.success`: matched by account number, confirmed with Paystack, recorded as a payment (`source:'paystack'`, backlog rules apply), idempotent by reference. `transfer.*`: updates the payout transfer. Unmatched money is kept for review, never guessed |
+| GET | /remittances/options | `payment:submit`; the units this person heads, the church account, today's date |
+| GET | /remittances | `self:read`; finance sees everyone's (with a `waiting` summary), others see their own |
+| POST | /remittances | `payment:submit`; `{unitId, amountKobo, paidOn, coversPeriod?, reference?, receiptImage?, note?}`; needs a `reference` or a `receiptImage` (JPEG/PNG/WebP data URL, max ~700 KB). 409 `DUPLICATE_REFERENCE`. Emails the finance admins |
+| POST | /remittances/:id/confirm | `payment:confirm` (financial admin, Accountant General, Pastor); records the ledger payment (`source: receipt`) and shares it up the chain |
+| POST | /remittances/:id/reject | `payment:confirm`; `{note}` required |
 Bank details are entered with the person (`bankAccount` on POST/PATCH /people, via change request for user admins); responses only ever show the last four digits.
 
 ## Payment corrections (`/corrections`)
-A payment is never edited. Only the person who posted it can ask for a correction (a shepherd for his own Paystack payment; for a manual entry, the staff member who entered it; nobody above him). The request goes straight to the Accountant General, who alone approves or declines. Only after approval can a financial admin make the correction (the original is reversed and, for an amendment, a replacement is added). Statuses: `pending` (waits for the Accountant General), `approved` (waits for a financial admin), `applied`, `rejected`, `cancelled`, `apply-failed`.
+A payment is never edited. Only the person who posted it can ask for a correction (the staff member who confirmed or entered it; nobody above him). The request goes straight to the Accountant General, who alone approves or declines. Only after approval can a financial admin make the correction (the original is reversed and, for an amendment, a replacement is added). Statuses: `pending` (waits for the Accountant General), `approved` (waits for a financial admin), `applied`, `rejected`, `cancelled`, `apply-failed`.
 | Method | Path | Permission / notes |
 |---|---|---|
 | GET | /corrections | `correction:request` sees own; `correction:view`, `correction:approve`, `correction:apply` see all; `?status=` |
@@ -151,7 +147,7 @@ Every successful change is recorded automatically (one middleware, so no route c
 Domains: `user` (read with `audit:read:user`: user admins, Super Admins) and `finance` (`audit:read:finance`: financial admins, Accountant General); the Pastor reads both. Query: `domain`, `resource`, `resourceId`, `page`, `limit`.
 
 ## Not built yet
-Live Paystack (blocked on purpose).
+Automatic bank payments and sending the letter to the bank by email (by design: the letter is downloaded and taken to the bank). PDF receipts.
 Money rules: integer kobo, basis points, `src/services/earnings-calculator.js`.
 
 ## Password reset (emailed code) and sign-in log

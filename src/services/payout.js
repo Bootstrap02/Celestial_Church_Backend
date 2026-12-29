@@ -1,8 +1,8 @@
 /**
- * Pure monthly payout rules (no database, no Paystack).
+ * Pure monthly payout rules (no database, no payment gateway).
  *
- * Owner's rules: each person is paid whatever they EARNED THAT MONTH, nothing carries over, the
- * Accountant General approves the list, and nothing is sent unless he has approved it.
+ * Owner's rules: each person is paid whatever they EARNED THAT MONTH, nothing carries over, and the
+ * list goes to the bank only after three people have approved it (see disbursement.js).
  * A month's earnings are the shares in payments RECEIVED in that month (`period`), with
  * reversals netted off. Vacant levels and the central remainder are never paid out.
  */
@@ -82,12 +82,4 @@ export function diffLines(prepared, current) {
       preparedKobo: before.get(id) ?? 0,
       currentKobo: after.get(id) ?? 0,
     }));
-}
-
-const NEXT = { pending: ['approved', 'rejected'], approved: [], rejected: [] };
-
-export function assertCanDecide(batch) {
-  if (!NEXT[batch.status]?.length) {
-    throw new PayoutError('This payout has already been decided.', 'ALREADY_DECIDED', 409);
-  }
 }

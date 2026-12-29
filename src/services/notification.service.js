@@ -28,6 +28,7 @@ export async function notify({
   message,
   link = '',
   email = false,
+  subject = '',
 }) {
   if (mongoose.connection.readyState !== 1) return;
   try {
@@ -47,7 +48,9 @@ export async function notify({
     if (byId.size === 0) return;
     await Notification.insertMany([...byId.keys()].map((account) => ({ account, message, link })));
     if (email) {
-      const template = emailTemplates.correctionUpdate({ message });
+      const template = subject
+        ? { ...emailTemplates.financialNotification({ message }), subject }
+        : emailTemplates.correctionUpdate({ message });
       for (const account of byId.values()) {
         if (account.email)
           sendEmail({ to: account.email, ...template }).catch((error) =>

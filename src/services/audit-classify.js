@@ -52,17 +52,10 @@ const RULES = [
   ],
   ['POST', /^\/payouts$/, 'finance', 'payout', 'prepare'],
   ['POST', /^\/payouts\/([^/]+)\/(approve|reject)$/, 'finance', 'payout', '$2'],
-  ['POST', /^\/payouts\/([^/]+)\/send$/, 'finance', 'payout', 'send'],
+  ['POST', /^\/payouts\/([^/]+)\/(sent-to-bank|bank-confirm)$/, 'finance', 'payout', '$2'],
+  ['POST', /^\/remittances$/, 'finance', 'remittance', 'submit'],
+  ['POST', /^\/remittances\/([^/]+)\/(confirm|reject)$/, 'finance', 'remittance', '$2'],
   ['POST', /^\/payouts\/bank-accounts\/([^/]+)\/confirm$/, 'finance', 'bank-account', 'confirm'],
-  [
-    'POST',
-    /^\/finance\/payment-accounts\/provision-missing$/,
-    'finance',
-    'payment-account',
-    'provision-missing',
-  ],
-  ['POST', /^\/finance\/payment-accounts\/([^/]+)$/, 'finance', 'payment-account', 'provision'],
-  ['POST', /^\/finance\/unmatched-payments\/([^/]+)\/(assign|dismiss)$/, 'finance', 'unmatched-payment', '$2'],
 ];
 
 export const AUDIT_DOMAINS = Object.freeze(['user', 'finance']);

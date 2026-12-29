@@ -115,27 +115,32 @@ describe('who may read which log', () => {
   });
 });
 
-describe('audit rules for Paystack actions', () => {
-  it('records sending a payout, confirming bank details and creating payment accounts as finance', () => {
-    expect(classifyRequest('POST', '/payouts/abc/send')).toMatchObject({
+describe('audit rules for receipts and the bank leg', () => {
+  it('records the bank steps, receipts and bank-detail checks as finance', () => {
+    expect(classifyRequest('POST', '/payouts/abc/sent-to-bank')).toMatchObject({
       domain: 'finance',
       resource: 'payout',
-      action: 'send',
+      action: 'sent-to-bank',
       resourceId: 'abc',
+    });
+    expect(classifyRequest('POST', '/payouts/abc/bank-confirm')).toMatchObject({
+      resource: 'payout',
+      action: 'bank-confirm',
+    });
+    expect(classifyRequest('POST', '/remittances')).toMatchObject({
+      domain: 'finance',
+      resource: 'remittance',
+      action: 'submit',
+    });
+    expect(classifyRequest('POST', '/remittances/r1/confirm')).toMatchObject({
+      resource: 'remittance',
+      action: 'confirm',
+      resourceId: 'r1',
     });
     expect(classifyRequest('POST', '/payouts/bank-accounts/p1/confirm')).toMatchObject({
       domain: 'finance',
       resource: 'bank-account',
       action: 'confirm',
-    });
-    expect(classifyRequest('POST', '/finance/payment-accounts/provision-missing')).toMatchObject({
-      resource: 'payment-account',
-      action: 'provision-missing',
-    });
-    expect(classifyRequest('POST', '/finance/payment-accounts/par1')).toMatchObject({
-      resource: 'payment-account',
-      action: 'provision',
-      resourceId: 'par1',
     });
   });
 });

@@ -13,9 +13,10 @@ const arch = { id: 'acc-arch', personId: 'p-arch' };
 const admin = { id: 'acc-fin', personId: 'p-fin' };
 
 describe('who may start a correction', () => {
-  it('a priest may correct his own Paystack payment, but his Archdiocese may not', () => {
-    const payment = { source: 'paystack', recordedBy: null, payerPersonId: 'p-priest' };
-    expect(canInitiateCorrection({ payment, actor: priest }).ok).toBe(true);
+  it('only the finance staff member who confirmed a receipt payment may correct it', () => {
+    const payment = { source: 'receipt', recordedBy: 'acc-fin', payerPersonId: 'p-priest' };
+    expect(canInitiateCorrection({ payment, actor: admin }).ok).toBe(true);
+    expect(canInitiateCorrection({ payment, actor: priest }).ok).toBe(false);
     expect(canInitiateCorrection({ payment, actor: arch }).ok).toBe(false);
   });
   it('only the finance staff member who entered a manual record may correct it', () => {
@@ -24,7 +25,7 @@ describe('who may start a correction', () => {
     expect(canInitiateCorrection({ payment, actor: priest }).ok).toBe(false);
   });
   it('reversals and already reversed payments cannot be corrected', () => {
-    const base = { source: 'paystack', payerPersonId: 'p-priest' };
+    const base = { source: 'receipt', recordedBy: 'acc-priest', payerPersonId: 'p-priest' };
     expect(canInitiateCorrection({ payment: { ...base, reversalOf: 'x' }, actor: priest }).ok).toBe(
       false,
     );

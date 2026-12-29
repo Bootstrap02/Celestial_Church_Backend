@@ -311,7 +311,12 @@ describe('Phase 1 administration (mocked model tests)', () => {
       { role: 'central-admin' },
     );
     expect(account.personId).toBe('person-4');
-    expect(account.permissions).toEqual(['self:read', 'payment:read', 'correction:request']);
+    expect(account.permissions).toEqual([
+      'self:read',
+      'payment:read',
+      'payment:submit',
+      'correction:request',
+    ]);
     expect(account.permissions).not.toContain('person:read');
     expect(account.permissions).not.toContain('person:write');
     expect(account.permissions).not.toContain('user:write');

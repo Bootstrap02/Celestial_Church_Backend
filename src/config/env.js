@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { paystackConfigProblems } from '../integrations/paystack/guards.js';
 import { validateSchedule } from '../services/payout-schedule.js';
 
 const booleanFlag = z
@@ -33,23 +32,21 @@ const envSchema = z
     CLOUDINARY_CLOUD_NAME: z.string().default(''),
     CLOUDINARY_API_KEY: z.string().default(''),
     CLOUDINARY_API_SECRET: z.string().default(''),
-    PAYSTACK_PUBLIC_KEY: z.string().default(''),
-    PAYSTACK_SECRET_KEY: z.string().default(''),
-    PAYSTACK_WEBHOOK_SECRET: z.string().default(''),
-    PAYSTACK_BASE_URL: z.string().url().default('https://api.paystack.co'),
-    // mock: nothing leaves this server. test: real Paystack API with TEST keys (no real money). live: blocked unless PAYSTACK_ALLOW_LIVE=true.
-    PAYSTACK_MODE: z.enum(['mock', 'test', 'live']).default('mock'),
-    PAYSTACK_ALLOW_LIVE: booleanFlag,
-    // Sending payouts (transfers) is off until this is true.
-    PAYSTACK_PAYOUTS_ENABLED: booleanFlag,
-    // Dedicated account bank. 'test-bank' works in test mode; use 'wema-bank' or 'titan-paystack' live.
-    PAYSTACK_PREFERRED_BANK: z.string().default('test-bank'),
+    // The church's central account. Payers are told to pay here (monthly payments, Christmas,
+    // Thanksgiving) and the bank letter for the monthly payout debits it. All three are shown on the
+    // pay page; leave them empty and the page says the account has not been set up yet.
+    CHURCH_ACCOUNT_BANK: z.string().default(''),
+    CHURCH_ACCOUNT_NAME: z.string().default(''),
+    CHURCH_ACCOUNT_NUMBER: z.string().default(''),
+    // Who the bank letter is addressed to, e.g. "The Branch Manager, Zenith Bank, Falomo". Optional.
+    BANK_LETTER_ADDRESSEE: z.string().default(''),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
     SENTRY_DSN: z.string().default(''),
     WORKERS_ENABLED: booleanFlag,
-    // Monthly payout timetable (Nigerian time). The scheduler only ever sends a list the Accountant General approved.
+    // Monthly payout timetable (Nigerian time). The scheduler only prepares the list and reminds people.
+    // It never moves money: the bank pays only after the three approvals and the bank letter.
     SCHEDULER_ENABLED: booleanFlag,
     CRON_SECRET: z.string().default(''),
     PAYOUT_PREPARE_DAY: z.coerce.number().int().default(1),
@@ -57,20 +54,8 @@ const envSchema = z
     PAYOUT_AUDIT_TO_DAY: z.coerce.number().int().default(7),
     PAYOUT_DAY: z.coerce.number().int().default(15),
     PAYOUT_HOUR: z.coerce.number().int().default(8),
-    PAYOUT_BATCH_SIZE: z.coerce.number().int().default(100),
-    PAYOUT_BATCH_INTERVAL_SECONDS: z.coerce.number().int().default(60),
   })
   .superRefine((value, context) => {
-    // Paystack safety applies everywhere, not just production: a risky combination never starts.
-    for (const message of paystackConfigProblems({
-      mode: value.PAYSTACK_MODE,
-      secretKey: value.PAYSTACK_SECRET_KEY,
-      publicKey: value.PAYSTACK_PUBLIC_KEY,
-      allowLive: value.PAYSTACK_ALLOW_LIVE,
-      payoutsEnabled: value.PAYSTACK_PAYOUTS_ENABLED,
-    })) {
-      context.addIssue({ code: 'custom', path: ['PAYSTACK_MODE'], message });
-    }
     try {
       validateSchedule({
         prepareDay: value.PAYOUT_PREPARE_DAY,
@@ -78,8 +63,6 @@ const envSchema = z
         auditToDay: value.PAYOUT_AUDIT_TO_DAY,
         payoutDay: value.PAYOUT_DAY,
         payoutHour: value.PAYOUT_HOUR,
-        batchSize: value.PAYOUT_BATCH_SIZE,
-        intervalSeconds: value.PAYOUT_BATCH_INTERVAL_SECONDS,
       });
     } catch (error) {
       context.addIssue({ code: 'custom', path: ['PAYOUT_DAY'], message: error.message });
@@ -111,6 +94,8 @@ const envSchema = z
     if (isLocal(value.CORS_ORIGIN))
       problem('CORS_ORIGIN', 'must list the deployed frontend origin, not localhost.');
     if (isLocal(value.FRONTEND_URL)) problem('FRONTEND_URL', 'must be the deployed frontend URL.');
+    if (value.CHURCH_ACCOUNT_NUMBER && !/^\d{10}$/.test(value.CHURCH_ACCOUNT_NUMBER))
+      problem('CHURCH_ACCOUNT_NUMBER', 'must be exactly 10 digits.');
   });
 
 const parsedEnv = envSchema.safeParse(process.env);

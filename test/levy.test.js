@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  approverOf, assertCanDecideCall, callableUnits, decideEntry, initialStatus, parseReceiptImage, receiptNumber, recordReceived, scopeParishes, submitEntry, summariseLevy, validateLevyInput, visibleEntries,
+  approverOf, assertCanConfirm, assertCanDecideCall, confirmedByFinance, callableUnits, decideEntry, initialStatus, parseReceiptImage, receiptNumber, recordReceived, scopeParishes, submitEntry, summariseLevy, validateLevyInput, visibleEntries,
 } from '../src/services/levy.js';
 
 const units = [
@@ -122,5 +122,35 @@ describe('summary and visibility', () => {
   it('a priest sees only his own line; the caller sees all', () => {
     expect(visibleEntries({ levy, actorPersonId: 'b' })).toHaveLength(1);
     expect(visibleEntries({ levy, actorPersonId: 'head1' })).toHaveLength(3);
+  });
+});
+
+describe('standing payments go to the central account and finance confirms them', () => {
+  const open = (kind) => ({ kind, status: 'open', createdByPersonId: 'head1', entries: [] });
+  const entry = { payerPersonId: 'priest1', status: 'submitted' };
+  it('knows which kinds finance confirms', () => {
+    expect(confirmedByFinance('christmas')).toBe(true);
+    expect(confirmedByFinance('thanksgiving-adult')).toBe(true);
+    expect(confirmedByFinance('thanksgiving-children')).toBe(true);
+    expect(confirmedByFinance('called')).toBe(false);
+  });
+  it('a called payment is confirmed by the caller only (the money is in his account)', () => {
+    expect(() => assertCanConfirm({ levy: open('called'), actorPersonId: 'head1' })).not.toThrow();
+    expect(() => assertCanConfirm({ levy: open('called'), actorPersonId: 'x', financeConfirmer: true })).toThrow(/called/);
+  });
+  it('a Christmas payment is confirmed by finance, not by the person who called it', () => {
+    expect(() => assertCanConfirm({ levy: open('christmas'), actorPersonId: 'x', financeConfirmer: true })).not.toThrow();
+    expect(() => assertCanConfirm({ levy: open('christmas'), actorPersonId: 'head1' })).toThrow(/finance admin or the Pastor/);
+    expect(decideEntry({ levy: open('christmas'), entry, action: 'confirm', actorPersonId: 'fin', financeConfirmer: true }).status).toBe('confirmed');
+    expect(() => decideEntry({ levy: open('christmas'), entry, action: 'confirm', actorPersonId: 'head1' })).toThrow();
+    expect(recordReceived({ levy: open('christmas'), entry: { status: 'owing' }, actorPersonId: 'fin', financeConfirmer: true }).status).toBe('confirmed');
+  });
+  it('a standing payment needs no account typed: the central account is used', () => {
+    const base = { kind: 'christmas', amountKobo: 500_000 };
+    expect(validateLevyInput(base, new Date('2026-12-01T00:00:00Z'), { defaultPayTo: 'Zenith, Church, 0123456789' }).payTo).toBe('Zenith, Church, 0123456789');
+    expect(validateLevyInput({ ...base, payTo: 'Someone else, 99999' }, new Date(), { defaultPayTo: 'x' }).payTo).toBe('Someone else, 99999');
+    expect(() => validateLevyInput(base, new Date(), { defaultPayTo: '' })).toThrow(/where the money/i);
+    // a called payment still has to say where
+    expect(() => validateLevyInput({ kind: 'called', title: 'Roof', amountKobo: 500_000 }, new Date(), { defaultPayTo: 'x' })).toThrow(/where the money/i);
   });
 });

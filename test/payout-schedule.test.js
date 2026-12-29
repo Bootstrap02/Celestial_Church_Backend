@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  decideSend,
   DEFAULT_SCHEDULE,
   isDue,
   periodToPrepare,
@@ -37,122 +36,26 @@ describe('timetable', () => {
   });
 });
 
-describe('when a batch may be sent (approval is absolute)', () => {
-  const due = at('2026-11-15T09:00:00+01:00');
-  it('NEVER sends an unapproved list, even long after the 15th', () => {
-    for (const status of ['pending', 'rejected']) {
-      expect(
-        decideSend({ batch: { period: '2026-10', status }, now: at('2026-12-20T09:00:00+01:00') }),
-      ).toEqual({ action: 'none', reason: 'NOT_APPROVED' });
-    }
-  });
-  it('does not send an approved list before the 15th at 8am', () => {
-    expect(
-      decideSend({
-        batch: { period: '2026-10', status: 'approved' },
-        now: at('2026-11-14T20:00:00+01:00'),
-      }),
-    ).toMatchObject({ action: 'none', reason: 'NOT_DUE_YET' });
-  });
-  it('starts sending groups of 100 once due', () => {
-    expect(decideSend({ batch: { period: '2026-10', status: 'approved' }, now: due })).toEqual({
-      action: 'send',
-      size: 100,
-    });
-  });
-  it('waits for the one-minute spacing between groups', () => {
-    const batch = {
-      period: '2026-10',
-      status: 'approved',
-      sending: { lastChunkAt: at('2026-11-15T08:59:30+01:00') },
-    };
-    expect(decideSend({ batch, now: due })).toMatchObject({ action: 'wait', waitSeconds: 30 });
-    expect(decideSend({ batch, now: at('2026-11-15T09:00:30+01:00') })).toMatchObject({
-      action: 'send',
-    });
-  });
-  it('an approved list approved late (after the 15th) goes out as soon as it is approved', () => {
-    expect(
-      decideSend({
-        batch: { period: '2026-10', status: 'approved' },
-        now: at('2026-11-16T10:00:00+01:00'),
-      }),
-    ).toMatchObject({ action: 'send' });
-  });
-  it('stops once completed, unless the Accountant General asked to send again by hand', () => {
-    const done = { period: '2026-10', status: 'approved', sending: { completedAt: due } };
-    expect(decideSend({ batch: done, now: at('2026-11-16T10:00:00+01:00') })).toMatchObject({
-      action: 'none',
-      reason: 'COMPLETED',
-    });
-    expect(
-      decideSend({
-        batch: { ...done, sending: { ...done.sending, requestedAt: due } },
-        now: at('2026-11-16T10:00:00+01:00'),
-      }),
-    ).toMatchObject({ action: 'send' });
-  });
-  it('a manual start by the Accountant General works before the 15th, but only if approved', () => {
-    expect(
-      decideSend({
-        batch: { period: '2026-10', status: 'approved', sending: { requestedAt: due } },
-        now: at('2026-11-06T10:00:00+01:00'),
-      }),
-    ).toMatchObject({ action: 'send' });
-    expect(
-      decideSend({
-        batch: { period: '2026-10', status: 'pending', sending: { requestedAt: due } },
-        now: at('2026-11-06T10:00:00+01:00'),
-      }),
-    ).toMatchObject({ action: 'none' });
-  });
-});
-
 describe('stages and settings', () => {
+  const now = (iso) => at(iso);
+  const stage = (status, iso) =>
+    stageOf({ period: '2026-10', batch: status ? { status } : null, now: now(iso) });
   it('names the stage of the month', () => {
-    const now = (iso) => at(iso);
-    expect(stageOf({ period: '2026-10', batch: null, now: now('2026-11-02T10:00:00+01:00') })).toBe(
-      'not-prepared',
-    );
-    expect(
-      stageOf({
-        period: '2026-10',
-        batch: { status: 'pending' },
-        now: now('2026-11-03T10:00:00+01:00'),
-      }),
-    ).toBe('awaiting-audit');
-    expect(
-      stageOf({
-        period: '2026-10',
-        batch: { status: 'pending' },
-        now: now('2026-11-06T10:00:00+01:00'),
-      }),
-    ).toBe('audit-due');
-    expect(
-      stageOf({
-        period: '2026-10',
-        batch: { status: 'approved' },
-        now: now('2026-11-07T10:00:00+01:00'),
-      }),
-    ).toBe('approved-waiting');
-    expect(
-      stageOf({
-        period: '2026-10',
-        batch: { status: 'approved', sending: { startedAt: now('2026-11-15T08:00:00+01:00') } },
-        now: now('2026-11-15T08:01:00+01:00'),
-      }),
-    ).toBe('sending');
-    expect(
-      stageOf({
-        period: '2026-10',
-        batch: { status: 'approved', sending: { startedAt: 1, completedAt: 2 } },
-        now: now('2026-11-16T08:01:00+01:00'),
-      }),
-    ).toBe('sent');
+    expect(stage(null, '2026-11-02T10:00:00+01:00')).toBe('not-prepared');
+    expect(stage('pending', '2026-11-03T10:00:00+01:00')).toBe('awaiting-audit');
+    expect(stage('pending', '2026-11-06T10:00:00+01:00')).toBe('audit-due');
+    expect(stage('awaiting-director', '2026-11-07T10:00:00+01:00')).toBe('approving');
+    expect(stage('awaiting-pastor', '2026-11-08T10:00:00+01:00')).toBe('approving');
   });
-  it("validates settings: group size cannot exceed Paystack's 100, days must be in order", () => {
+  it('tells the person with the letter when payday has come', () => {
+    expect(stage('approved', '2026-11-10T10:00:00+01:00')).toBe('ready-for-bank');
+    expect(stage('approved', '2026-11-15T08:00:00+01:00')).toBe('send-to-bank-now');
+    expect(stage('sent-to-bank', '2026-11-16T08:00:00+01:00')).toBe('with-bank');
+    expect(stage('paid', '2026-11-20T08:00:00+01:00')).toBe('paid');
+    expect(stage('rejected', '2026-11-20T08:00:00+01:00')).toBe('rejected');
+  });
+  it('validates settings: days must be in order, hour within the day', () => {
     expect(validateSchedule({})).toEqual(DEFAULT_SCHEDULE);
-    expect(() => validateSchedule({ batchSize: 101 })).toThrow(/100/);
     expect(() => validateSchedule({ payoutDay: 5 })).toThrow(/order/);
     expect(() => validateSchedule({ payoutHour: 24 })).toThrow(/hour/i);
   });

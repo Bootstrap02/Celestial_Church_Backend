@@ -40,6 +40,7 @@ describe('role matrix', () => {
     expect(permissionsForRole('parish-priest')).toEqual([
       'self:read',
       'payment:read',
+      'payment:submit',
       'correction:request',
     ]);
   });
@@ -203,13 +204,29 @@ describe('payout permissions', () => {
   });
 });
 
-describe('Paystack permissions', () => {
-  it('only the Accountant General (and the Pastor) can send payouts', () => {
+describe('payment and payout permissions', () => {
+  it('only the Accountant General (and the Pastor) handle the bank letter', () => {
     expect(permissionsForRole('accountant-general')).toContain('payout:send');
     expect(permissionsForRole('financial-admin')).not.toContain('payout:send');
+    expect(permissionsForRole('director-admin')).not.toContain('payout:send');
     expect(permissionsForRole('user-admin')).not.toContain('payout:send');
-    expect(permissionsForRole('financial-admin')).toContain('account:provision');
-    expect(permissionsForRole('user-admin')).not.toContain('account:provision');
+  });
+  it('finance admins confirm submitted payments; church heads only submit them', () => {
+    for (const role of ['financial-admin', 'accountant-general'])
+      expect(permissionsForRole(role)).toContain('payment:confirm');
+    for (const role of ['parish-priest', 'superintendent', 'regional-head', 'director-admin', 'user-admin'])
+      expect(permissionsForRole(role)).not.toContain('payment:confirm');
+    for (const role of ['parish-priest', 'archdiocese', 'superintendent', 'general-superintendent', 'regional-head'])
+      expect(permissionsForRole(role)).toContain('payment:submit');
+  });
+  it('each of the three payout approvals belongs to its own role (the Pastor holds everything)', () => {
+    expect(permissionsForRole('accountant-general')).toContain('payout:approve');
+    expect(permissionsForRole('accountant-general')).not.toContain('payout:approve-director');
+    expect(permissionsForRole('director-admin')).toContain('payout:approve-director');
+    expect(permissionsForRole('director-admin')).not.toContain('payout:approve');
+    expect(permissionsForRole('director-admin')).not.toContain('payment:confirm');
+    expect(permissionsForRole('financial-admin')).not.toContain('payout:approve');
+    expect(permissionsForRole('highest-authority')).toContain('*');
   });
 });
 

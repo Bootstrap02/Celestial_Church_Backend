@@ -32,6 +32,7 @@ export const ADMIN_ROLES = Object.freeze([
   'user-admin',
   'financial-admin',
   'accountant-general',
+  'director-admin',
 ]);
 
 export const ROLE_DEFINITIONS = Object.freeze([
@@ -43,6 +44,7 @@ export const ROLE_DEFINITIONS = Object.freeze([
   { key: 'user-admin', label: 'User Admin', kind: 'admin' },
   { key: 'financial-admin', label: 'Financial Admin', kind: 'admin' },
   { key: 'accountant-general', label: 'Accountant General', kind: 'admin' },
+  { key: 'director-admin', label: 'Director of Admin', kind: 'admin' },
   { key: 'super-admin', label: 'Super Admin', kind: 'admin' },
   { key: 'highest-authority', label: 'Highest Authority (Pastor)', kind: 'admin' },
 ]);
@@ -52,7 +54,8 @@ const LEGACY_ROLE_ALIASES = Object.freeze({
   'central-admin': 'highest-authority',
 });
 
-const FIELD_OFFICER_BASE = ['self:read', 'payment:read', 'correction:request'];
+// payment:submit = may send in a payment (amount + receipt or reference) for the church he heads.
+const FIELD_OFFICER_BASE = ['self:read', 'payment:read', 'payment:submit', 'correction:request'];
 const FIELD_OFFICER_EARNER = [...FIELD_OFFICER_BASE, 'earning:read', 'subordinate:read'];
 
 export const ROLE_PERMISSIONS = Object.freeze({
@@ -83,6 +86,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
   ],
 
   // Financial records only. Makes corrections ONLY after the Accountant General has approved them.
+  // payment:confirm = sees submitted payments and confirms or rejects them (gets an email alert for each).
   'financial-admin': [
     'self:read',
     'finance:read',
@@ -90,6 +94,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'rule:read',
     'rule:propose',
     'payment:write',
+    'payment:confirm',
     'payout:read',
     'payout:prepare',
     'account:provision',
@@ -109,9 +114,12 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'rule:write',
     'rule:propose',
     'payment:write',
+    'payment:confirm',
     'payout:read',
     'payout:prepare',
+    // First of the three payout approvals (Accountant General, Director of Admin, Pastor).
     'payout:approve',
+    // Downloads the bank letter and list, records that it went to the bank and that the bank paid.
     'payout:send',
     'account:provision',
     'correction:request',
@@ -120,6 +128,9 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'correction:apply',
     'audit:read:finance',
   ],
+
+  // Second of the three payout approvals. Reads finance and payouts; changes nothing else.
+  'director-admin': ['self:read', 'finance:read', 'payout:read', 'payout:approve-director'],
 
   // Pending confirmation: whether Super Admins should also see finance. Least privilege for now.
   'super-admin': [

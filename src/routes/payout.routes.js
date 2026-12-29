@@ -3,18 +3,20 @@ import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
 import { validateRequest } from '../middleware/validate-request.js';
 import { decisionSchema, payoutPrepareSchema } from '../validators/admin.validator.js';
-import { decidePayout, listPayouts, preparePayout } from '../services/payout.service.js';
 import {
+  bankLetterPdf,
+  bankListSummary,
+  bankListXlsx,
   confirmBankAccount,
-  getPayoutBalance,
-  getTransfers,
-  listProblems,
-  retryTransfer,
-  startSending,
-} from '../services/payout-send.service.js';
-import { getSchedule } from '../services/payout.service.js';
+  confirmBankPayment,
+  decidePayout,
+  getSchedule,
+  listPayouts,
+  markSentToBank,
+  preparePayout,
+} from '../services/payout.service.js';
 import { scheduleFromEnv } from '../services/payout-scheduler.service.js';
-import { env } from '../config/env.js';
+import { XLSX_MIME } from '../services/xlsx-writer.js';
 
 const router = Router();
 router.use(authenticate);
@@ -32,35 +34,7 @@ const send =
 router.get(
   '/schedule',
   authorize({ permissions: ['payout:read'] }),
-  send(
-    () =>
-      getSchedule({
-        config: scheduleFromEnv(),
-        mode: env.PAYSTACK_MODE,
-        sendingEnabled: env.SCHEDULER_ENABLED && env.PAYSTACK_PAYOUTS_ENABLED,
-      }),
-    200,
-    'Payout timetable retrieved successfully.',
-  ),
-);
-router.get(
-  '/balance',
-  authorize({ permissions: ['payout:read'] }),
-  send(() => getPayoutBalance(), 200, 'Paystack balance retrieved successfully.'),
-);
-router.get(
-  '/problems',
-  authorize({ permissions: ['payout:read'] }),
-  send(
-    (request) => listProblems({ period: request.query.period }),
-    200,
-    'Transfers needing attention retrieved successfully.',
-  ),
-);
-router.post(
-  '/transfers/:id/retry',
-  authorize({ permissions: ['payout:send'] }),
-  send((request) => retryTransfer(request.params.id, request.user), 200, 'Transfer sent again.'),
+  send(() => getSchedule({ config: scheduleFromEnv() }), 200, 'Payout timetable retrieved successfully.'),
 );
 router.get(
   '/',
@@ -77,33 +51,33 @@ router.post(
     'Payout list prepared. It now waits for the Accountant General.',
   ),
 );
-// Only the Accountant General (and the Pastor). Approving does NOT send money.
+// The three approvals, in order: Accountant General, Director of Admin, Pastor. The service checks
+// that the person holds the permission for the step the list is waiting at. Approving moves no money.
+const anyApprover = authorize({
+  anyPermission: ['payout:approve', 'payout:approve-director', 'payout:approve-pastor'],
+});
 router.post(
   '/:id/approve',
-  authorize({ permissions: ['payout:approve'] }),
+  anyApprover,
   validateRequest(decisionSchema),
   send(
     (request) =>
-      decidePayout(
-        request.params.id,
-        { decision: 'approve', note: request.body.note },
-        request.user,
-      ).then((payout) => ({ payout })),
+      decidePayout(request.params.id, { decision: 'approve', note: request.body.note }, request.user).then(
+        (payout) => ({ payout }),
+      ),
     200,
-    'Payout approved.',
+    'Approval recorded.',
   ),
 );
 router.post(
   '/:id/reject',
-  authorize({ permissions: ['payout:approve'] }),
+  anyApprover,
   validateRequest(decisionSchema),
   send(
     (request) =>
-      decidePayout(
-        request.params.id,
-        { decision: 'reject', note: request.body.note },
-        request.user,
-      ).then((payout) => ({ payout })),
+      decidePayout(request.params.id, { decision: 'reject', note: request.body.note }, request.user).then(
+        (payout) => ({ payout }),
+      ),
     200,
     'Payout rejected.',
   ),
@@ -119,16 +93,45 @@ router.post(
     'Bank details confirmed.',
   ),
 );
+
+// The bank leg. Only after the third approval.
 router.get(
-  '/:id/transfers',
-  authorize({ permissions: ['payout:read'] }),
-  send((request) => getTransfers(request.params.id), 200, 'Transfers retrieved successfully.'),
-);
-// "Send now": starts (or continues) sending an APPROVED list, 100 people a minute. Refused unless approved.
-router.post(
-  '/:id/send',
+  '/:id/bank-list',
   authorize({ permissions: ['payout:send'] }),
-  send((request) => startSending(request.params.id), 200, 'Sending started.'),
+  send((request) => bankListSummary(request.params.id), 200, 'Bank list retrieved successfully.'),
+);
+const download = (build, type, extension) => async (request, response, next) => {
+  try {
+    const { period, bytes } = await build(request.params.id);
+    response.set({
+      'Content-Type': type,
+      'Content-Disposition': `attachment; filename="bank-payment-${period}.${extension}"`,
+      'Cache-Control': 'no-store',
+    });
+    return response.send(Buffer.from(bytes));
+  } catch (error) {
+    return next(error);
+  }
+};
+router.get('/:id/bank-letter.pdf', authorize({ permissions: ['payout:send'] }), download(bankLetterPdf, 'application/pdf', 'pdf'));
+router.get('/:id/bank-list.xlsx', authorize({ permissions: ['payout:send'] }), download(bankListXlsx, XLSX_MIME, 'xlsx'));
+router.post(
+  '/:id/sent-to-bank',
+  authorize({ permissions: ['payout:send'] }),
+  send(
+    (request) => markSentToBank(request.params.id, request.body, request.user).then((payout) => ({ payout })),
+    200,
+    'Marked as sent to the bank.',
+  ),
+);
+router.post(
+  '/:id/bank-confirm',
+  authorize({ permissions: ['payout:send'] }),
+  send(
+    (request) => confirmBankPayment(request.params.id, request.body, request.user).then((payout) => ({ payout })),
+    200,
+    'Bank payment recorded.',
+  ),
 );
 
 export default router;

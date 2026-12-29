@@ -39,11 +39,7 @@ export class CorrectionError extends Error {
 export function canInitiateCorrection({ payment, actor }) {
   if (payment.reversalOf) return { ok: false, reason: 'A reversal cannot be corrected.' };
   if (payment.isReversed) return { ok: false, reason: 'This payment has already been reversed.' };
-  const own =
-    payment.source === 'paystack'
-      ? Boolean(payment.payerPersonId) &&
-        String(payment.payerPersonId) === String(actor.personId ?? '')
-      : Boolean(payment.recordedBy) && String(payment.recordedBy) === String(actor.id ?? '');
+  const own = Boolean(payment.recordedBy) && String(payment.recordedBy) === String(actor.id ?? '');
   if (!own)
     return {
       ok: false,

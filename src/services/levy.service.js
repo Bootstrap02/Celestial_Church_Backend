@@ -5,8 +5,10 @@ import { Person } from '../models/person.model.js';
 import { getCloudinaryStatus, uploadReceipt } from '../integrations/cloudinary/index.js';
 import { loadStructure } from './organisation.service.js';
 import { notify } from './notification.service.js';
+import { hasPermission } from './role-permissions.js';
+import { centralAccount } from './remittance.service.js';
 import {
-  LEVY_KIND_LABELS, LevyError, approverOf, assertCanDecideCall, assertCaller, callableUnits, decideEntry, initialStatus, isInvolved, recordReceived, scopeParishes,
+  LEVY_KIND_LABELS, LevyError, approverOf, confirmedByFinance, assertCanDecideCall, assertCaller, callableUnits, decideEntry, initialStatus, isInvolved, recordReceived, scopeParishes,
   parseReceiptImage, receiptNumber, submitEntry, summariseLevy, validateLevyInput, visibleEntries,
 } from './levy.js';
 
@@ -15,6 +17,12 @@ function ensureDatabaseReady() {
 }
 
 const seesAllOf = (actor) => (actor.permissions ?? []).includes('*');
+const isFinanceConfirmer = (actor) => hasPermission(actor.permissions ?? [], 'payment:confirm');
+const FINANCE_KINDS = ['thanksgiving-adult', 'thanksgiving-children', 'christmas'];
+const centralAccountText = () => {
+  const account = centralAccount();
+  return account.isSet ? `${account.bankName}, ${account.accountName}, ${account.accountNumber}` : '';
+};
 const naira = (kobo) => `₦${(kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const POSITION_LABEL = { superintendent: 'Superintendent', 'general-superintendent': 'General Superintendent', 'regional-head': 'Regional Head' };
 const iso = (date) => (date ? new Date(date).toISOString() : null);
@@ -26,20 +34,24 @@ async function nameOf(personId) {
 
 /** Plain shape used by levy.js rules. */
 const plain = (doc) => ({
-  id: String(doc._id), status: doc.status, amountKobo: doc.amountKobo,
+  id: String(doc._id), kind: doc.kind, status: doc.status, amountKobo: doc.amountKobo,
   createdByPersonId: String(doc.createdByPerson), approverPersonId: doc.approverPerson ? String(doc.approverPerson) : null,
   entries: doc.entries.map((entry) => ({ parishId: String(entry.parish), payerPersonId: String(entry.payerPerson), status: entry.status })),
 });
 
 function view(doc, actor) {
   const rules = plain(doc);
-  const visible = visibleEntries({ levy: rules, actorPersonId: actor.personId, seesAll: seesAllOf(actor) });
+  const financeSees = isFinanceConfirmer(actor) && confirmedByFinance(doc.kind);
+  const visible = visibleEntries({ levy: rules, actorPersonId: actor.personId, seesAll: seesAllOf(actor) || financeSees });
   const shown = new Set(visible.map((entry) => entry.parishId));
   const mine = doc.createdByPerson && String(doc.createdByPerson) === String(actor.personId);
   return {
     id: String(doc._id), kind: doc.kind, kindLabel: LEVY_KIND_LABELS[doc.kind] ?? doc.kind, title: doc.title, reason: doc.reason, payTo: doc.payTo ?? '', amountKobo: doc.amountKobo, dueDate: doc.dueDate,
     position: doc.position, unitName: doc.unitName, status: doc.status,
     createdByName: doc.createdByName, createdByMe: Boolean(mine),
+    // Who confirms the payments on this call: the person who called it, or finance (central account).
+    confirmedBy: confirmedByFinance(doc.kind) ? 'finance' : 'caller',
+    canConfirm: confirmedByFinance(doc.kind) ? financeSees : Boolean(mine),
     approverMe: Boolean(doc.approverPerson && String(doc.approverPerson) === String(actor.personId)),
     decision: { byName: doc.decision?.byName ?? '', at: iso(doc.decision?.at), note: doc.decision?.note ?? '' },
     createdAt: iso(doc.createdAt),
@@ -65,18 +77,20 @@ export async function levyOptions(actor) {
 
 export async function listLevies(actor) {
   ensureDatabaseReady();
-  if (!actor.personId && !seesAllOf(actor)) return { items: [] };
+  if (!actor.personId && !seesAllOf(actor) && !isFinanceConfirmer(actor)) return { items: [] };
+  const mineOr = [{ createdByPerson: actor.personId }, { approverPerson: actor.personId }, { 'entries.payerPerson': actor.personId }];
   const filter = seesAllOf(actor)
     ? {}
-    : { $or: [{ createdByPerson: actor.personId }, { approverPerson: actor.personId }, { 'entries.payerPerson': actor.personId }] };
+    : { $or: isFinanceConfirmer(actor) ? [...mineOr, { kind: { $in: FINANCE_KINDS } }] : mineOr };
   const rows = await Levy.find({ ...filter, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).limit(100);
-  return { items: rows.filter((row) => isInvolved({ levy: plain(row), actorPersonId: actor.personId, seesAll: seesAllOf(actor) })).map((row) => view(row, actor)) };
+  return { items: rows.filter((row) => isInvolved({ levy: plain(row), actorPersonId: actor.personId, seesAll: seesAllOf(actor) || (isFinanceConfirmer(actor) && confirmedByFinance(row.kind)) })).map((row) => view(row, actor)) };
 }
 
 export async function createLevy(input, actor) {
   ensureDatabaseReady();
   if (!actor.personId) throw new LevyError('Your account is not linked to a person record.', 'NO_PERSON', 403);
-  const fields = validateLevyInput(input);
+  const fields = validateLevyInput(input, new Date(), { defaultPayTo: centralAccountText() });
+  if (!fields.payTo) throw new LevyError('The church\'s central account has not been set up on the server yet. Ask the administrator to set it.', 'CENTRAL_ACCOUNT_MISSING', 409);
   const { units, appointments } = await loadStructure();
   const named = await OrganisationUnit.find({}).select('name').lean();
   const names = new Map(named.map((unit) => [String(unit._id), unit.name]));
@@ -167,14 +181,16 @@ export async function submitPayment(id, parishId, input, actor) {
   const change = submitEntry({ ...rules, reference: input.reference, receiptUrl, note: input.note });
   Object.assign(entry, change, { submittedAt: new Date(), decisionNote: '' });
   await levy.save();
-  await notify({ personIds: [levy.createdByPerson], message: `${entry.payerName} (${entry.parishName}) reports paying ${naira(levy.amountKobo)} for "${levy.title}". Please confirm it.`, link: '/calls' });
+  const message = `${entry.payerName} (${entry.parishName}) reports paying ${naira(levy.amountKobo)} for "${levy.title}". Please confirm it.`;
+  if (confirmedByFinance(levy.kind)) await notify({ permissions: ['payment:confirm'], message, link: '/calls', email: true, subject: `Payment to confirm: ${entry.parishName}, ${levy.title}` });
+  else await notify({ personIds: [levy.createdByPerson], message, link: '/calls' });
   return view(levy, actor);
 }
 
 /** The caller confirms or declines a reported payment, or records money he received himself. */
 export async function decidePayment(id, parishId, { action, note = '' }, actor) {
   const { levy, entry } = await entryOf(id, parishId);
-  const args = { levy: plain(levy), entry: { payerPersonId: String(entry.payerPerson), status: entry.status }, actorPersonId: actor.personId, note };
+  const args = { levy: plain(levy), entry: { payerPersonId: String(entry.payerPerson), status: entry.status }, actorPersonId: actor.personId, note, financeConfirmer: isFinanceConfirmer(actor) };
   const change = action === 'record' ? recordReceived(args) : decideEntry({ ...args, action });
   Object.assign(entry, change, { decidedAt: new Date() });
   await levy.save();

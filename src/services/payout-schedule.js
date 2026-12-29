@@ -1,14 +1,15 @@
 /**
- * Pure rules for WHEN things happen in the monthly payout (no database, no Paystack).
+ * Pure rules for WHEN things happen in the monthly payout (no database, no payment gateway).
  *
  * The church's timetable (all in Nigerian time, UTC+1, no daylight saving):
  *  - 1st of the month: the payout list for the month that just ended is prepared automatically.
- *  - 6th and 7th: the Accountant General audits the list and approves (or rejects) it.
- *  - 15th, 08:00: an APPROVED list starts going to Paystack automatically, 100 people at a time,
- *    one group every minute.
- *  - A list that has not been approved is NEVER sent, however late it is.
+ *  - 6th and 7th: the Accountant General audits the list and approves it, then the Director of Admin
+ *    and the Pastor give their approvals.
+ *  - 15th, 08:00: the bank letter and list should be with the bank. Nothing is sent by this system:
+ *    a person downloads the letter after the third approval and takes it to the bank.
+ *  - A list that has not had all three approvals is never released to the bank.
  *
- * Payout day, hour, group size and spacing are settings, because the church may change them.
+ * The days and hour are settings, because the church may change them.
  */
 
 const WAT_OFFSET_MS = 60 * 60 * 1000;
@@ -19,8 +20,6 @@ export const DEFAULT_SCHEDULE = Object.freeze({
   auditToDay: 7,
   payoutDay: 15,
   payoutHour: 8,
-  batchSize: 100,
-  intervalSeconds: 60,
 });
 
 export class ScheduleError extends Error {
@@ -42,8 +41,6 @@ export function validateSchedule(input = {}) {
   whole(config.auditToDay, 1, 28, 'Audit end day');
   whole(config.payoutDay, 1, 28, 'Payout day');
   whole(config.payoutHour, 0, 23, 'Payout hour');
-  whole(config.batchSize, 1, 100, 'Group size (Paystack allows at most 100 per bulk transfer)');
-  whole(config.intervalSeconds, 1, 3600, 'Seconds between groups');
   if (!(
     config.prepareDay <= config.auditFromDay &&
     config.auditFromDay <= config.auditToDay &&
@@ -99,42 +96,29 @@ export function timetableFor(period, config = DEFAULT_SCHEDULE) {
   };
 }
 
-/** True once the automatic send may begin for this month. Says nothing about approval. */
+/** True once payday has come: the bank letter should be with the bank by now. */
 export function isDue(period, now, config = DEFAULT_SCHEDULE) {
   return new Date(now).getTime() >= timetableFor(period, config).dueAt.getTime();
-}
-
-/**
- * What the sender should do right now for ONE batch. The approval check is first and absolute.
- * @param batch { status, sending:{ requestedAt, lastChunkAt, completedAt } }
- */
-export function decideSend({ batch, now, config = DEFAULT_SCHEDULE }) {
-  if (batch.status !== 'approved') return { action: 'none', reason: 'NOT_APPROVED' };
-  const sending = batch.sending ?? {};
-  const manual = Boolean(sending.requestedAt);
-  if (sending.completedAt && !manual) return { action: 'none', reason: 'COMPLETED' };
-  if (!manual && !isDue(batch.period, now, config))
-    return { action: 'none', reason: 'NOT_DUE_YET' };
-  if (sending.lastChunkAt) {
-    const waitMs =
-      config.intervalSeconds * 1000 -
-      (new Date(now).getTime() - new Date(sending.lastChunkAt).getTime());
-    if (waitMs > 0)
-      return { action: 'wait', reason: 'SPACING', waitSeconds: Math.ceil(waitMs / 1000) };
-  }
-  return { action: 'send', size: config.batchSize };
 }
 
 /** Where a month stands, for the screen: which step of the timetable we are in. */
 export function stageOf({ period, batch, now, config = DEFAULT_SCHEDULE }) {
   const table = timetableFor(period, config);
   const at = new Date(now).getTime();
-  if (batch?.status === 'approved') {
-    if (batch.sending?.completedAt) return 'sent';
-    if (batch.sending?.startedAt) return 'sending';
-    return at >= table.dueAt.getTime() ? 'sending-soon' : 'approved-waiting';
+  switch (batch?.status) {
+    case 'paid':
+      return 'paid';
+    case 'sent-to-bank':
+      return 'with-bank';
+    case 'approved':
+      return at >= table.dueAt.getTime() ? 'send-to-bank-now' : 'ready-for-bank';
+    case 'awaiting-director':
+    case 'awaiting-pastor':
+      return 'approving';
+    case 'rejected':
+      return 'rejected';
+    default:
   }
-  if (batch?.status === 'rejected') return 'rejected';
   if (!batch) return at >= table.prepareFrom.getTime() ? 'not-prepared' : 'not-started';
   return at >= table.auditFrom.getTime() ? 'audit-due' : 'awaiting-audit';
 }

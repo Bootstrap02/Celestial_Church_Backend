@@ -31,7 +31,7 @@ const payments = [
     coversPeriod: '2026-09',
     amountKobo: 100000,
     estimatedIncomeKobo: 200000,
-    source: 'paystack',
+    source: 'receipt',
     lines: [line('archdiocese', 5000)],
     unclaimedKobo: 0,
     centralKobo: 95000,
@@ -75,7 +75,6 @@ describe('buildParishRecord', () => {
     },
     payments,
     currentPeriod: '2026-11',
-    account: { accountNumber: '0123456789', bankName: 'Test Bank' },
   });
   it('nets reversals off the totals', () => {
     expect(record.totals.receivedKobo).toBe(100000);
