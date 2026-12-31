@@ -28,7 +28,7 @@ const RULES = [
   ['POST', /^\/change-requests$/, 'user', 'change-request', 'submit'],
   ['POST', /^\/change-requests\/([^/]+)\/(approve|reject|cancel)$/, 'user', 'change-request', '$2'],
   ['POST', /^\/auth\/change-password$/, 'user', 'user-account', 'change-password'],
-  ['POST', /^\/auth\/reset-password$/, 'user', 'user-account', 'reset-password'],
+  ['POST', /^\/password-resets\/([^/]+)$/, 'user', 'user-account', 'reset-password'],
   ['POST', /^\/finance\/rules$/, 'finance', 'financial-rule', 'propose'],
   ['POST', /^\/finance\/rules\/([^/]+)\/(approve|reject)$/, 'finance', 'financial-rule', '$2'],
   ['POST', /^\/finance\/payments$/, 'finance', 'payment', 'record'],

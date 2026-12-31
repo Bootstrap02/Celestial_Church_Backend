@@ -35,7 +35,7 @@ SMOKE_EMAIL=<first admin email> SMOKE_PASSWORD='<password>' npm run smoke-test
 - [ ] People: create a shepherd (a shepherd) and appoint him to the parish. Create his login.
 - [ ] User accounts: create a user admin, a financial admin and the Accountant General (Super Admin / Pastor creates admins).
 - [ ] Sign out; sign in as the shepherd: he must see ONLY his own records, no admin menu.
-- [ ] Forgot password: the emailed code arrives (this proves Resend works). If not, check `RESEND_API_KEY` and that the sending domain is verified in Resend.
+- [ ] Reset password: as the Pastor, open **Reset password**, search a test person, reset: the new password arrives in the Pastor's own inbox (this proves Resend works). If not, check `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and that the sending domain is verified in Resend.
 - [ ] Phone: open the site on a phone and look at the dashboard, payments and called payments.
 
 ## F. Money path in mock mode

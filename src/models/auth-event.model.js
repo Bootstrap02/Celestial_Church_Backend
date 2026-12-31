@@ -15,6 +15,7 @@ const authEventSchema = new mongoose.Schema(
         'reset-code-locked',
         'reset-completed',
         'password-changed',
+        'password-reset-by-admin',
       ],
       index: true,
     },

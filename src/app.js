@@ -24,6 +24,7 @@ import schedulerRoutes from './routes/scheduler.routes.js';
 import personRoutes from './routes/person.routes.js';
 import shepherdRoutes from './routes/shepherd.routes.js';
 import userAccountRoutes from './routes/user-account.routes.js';
+import passwordResetRoutes from './routes/password-reset.routes.js';
 
 const app = express();
 const logger = createLogger();
@@ -68,6 +69,7 @@ app.use('/api/v1/scheduler', schedulerRoutes);
 app.use('/api/v1/people', personRoutes);
 app.use('/api/v1/shepherds', shepherdRoutes);
 app.use('/api/v1/users', userAccountRoutes);
+app.use('/api/v1/password-resets', passwordResetRoutes);
 app.use('/api/v1/health', healthRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);

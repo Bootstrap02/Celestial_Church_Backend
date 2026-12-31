@@ -110,8 +110,11 @@ export function scopeParishes({ units, appointments, unitId, callerPersonId, dat
   return result.sort((a, b) => a.parishName.localeCompare(b.parishName));
 }
 
-/** `defaultPayTo` is the central account text, used when a standing payment names no other account. */
-export function validateLevyInput(input, now = new Date(), { defaultPayTo = '' } = {}) {
+/**
+ * `defaultPayTo` is the central account text, used when a standing payment names no other account.
+ * `callerPayTo` is the caller's own confirmed bank account, used when a called payment names none.
+ */
+export function validateLevyInput(input, now = new Date(), { defaultPayTo = '', callerPayTo = '' } = {}) {
   const kind = input?.kind ?? 'called';
   if (!LEVY_KINDS.includes(kind)) throw new LevyError('Unknown kind of payment.');
   let title = String(input?.title ?? '').trim();
@@ -119,7 +122,7 @@ export function validateLevyInput(input, now = new Date(), { defaultPayTo = '' }
   if (!title && kind !== 'called') title = `${LEVY_KIND_LABELS[kind]} ${now.getUTCFullYear()}`;
   const reason = String(input?.reason ?? '').trim();
   let payTo = String(input?.payTo ?? '').trim();
-  if (!payTo && kind !== 'called') payTo = String(defaultPayTo).trim();
+  if (!payTo) payTo = String(kind !== 'called' ? defaultPayTo : callerPayTo).trim();
   if (title.length < 3 || title.length > 120) throw new LevyError('Give the payment a title of 3 to 120 characters, for example "Christmas offering".');
   if (reason.length > 1000) throw new LevyError('The reason is too long (1000 characters at most).');
   if (payTo.length < 5 || payTo.length > 300) throw new LevyError('Say where the money is to be paid (bank, account name and number, or who to give it to), 5 to 300 characters.', 'PAY_TO_REQUIRED');

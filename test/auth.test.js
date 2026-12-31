@@ -75,26 +75,14 @@ describe('auth routes', () => {
       .expect(401);
   });
 
-  it('answers a password-reset request the same way for any email', async () => {
-    userFindOneMock.mockResolvedValue(null);
-    const response = await request(app)
-      .post('/api/v1/auth/forgot-password')
-      .send({ email: 'nobody@example.com' })
-      .expect(200);
-    expect(response.body.success).toBe(true);
-    expect(userFindOneMock).toHaveBeenCalledTimes(1);
-
-    await request(app)
-      .post('/api/v1/auth/forgot-password')
-      .send({ email: 'not-an-email' })
-      .expect(400);
+  it('has no public forgot-password or reset-password routes any more', async () => {
+    await request(app).post('/api/v1/auth/forgot-password').send({ email: 'a@b.co' }).expect(404);
+    await request(app).post('/api/v1/auth/verify-reset-code').send({}).expect(404);
+    await request(app).post('/api/v1/auth/reset-password').send({}).expect(404);
+    expect(userFindOneMock).not.toHaveBeenCalled();
   });
 
-  it('validates reset and refresh bodies before touching the database', async () => {
-    await request(app)
-      .post('/api/v1/auth/reset-password')
-      .send({ token: 'short', password: 'x' })
-      .expect(400);
+  it('validates refresh bodies before touching the database', async () => {
     await request(app).post('/api/v1/auth/refresh').send({}).expect(400);
     expect(userFindByIdMock).not.toHaveBeenCalled();
   });

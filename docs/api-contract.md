@@ -10,8 +10,6 @@ The frontend dummy API (`VITE_USE_MOCK_API=true`) mirrors these paths, shapes an
 | POST | /auth/refresh | public | `{refreshToken}`; single-use, rotates. Reusing a spent token revokes all sessions. 401 `INVALID_TOKEN` |
 | POST | /auth/logout | token | `{refreshToken?}` ends that device's session |
 | GET | /auth/me | token | current user with role-derived `permissions` |
-| POST | /auth/forgot-password | public | always 200 (same answer for unknown emails) |
-| POST | /auth/reset-password | public | `{token,password}`; single use, 30 min. 400 `INVALID_RESET_TOKEN` |
 | POST | /auth/change-password | token | `{currentPassword,newPassword}`; other devices signed out |
 
 ## Admin records (permission-checked on the server, derived from role on every request)
@@ -150,11 +148,10 @@ Domains: `user` (read with `audit:read:user`: user admins, Super Admins) and `fi
 Automatic bank payments and sending the letter to the bank by email (by design: the letter is downloaded and taken to the bank). PDF receipts.
 Money rules: integer kobo, basis points, `src/services/earnings-calculator.js`.
 
-## Password reset (emailed code) and sign-in log
-Nobody is forced to change a password. Forgot-password is three steps:
+## Password reset (Pastor and Director of Admin only) and sign-in log
+Nobody is forced to change a password. There is no public forgot-password. Both routes need `password:reset` (Pastor `*`, Director of Admin).
 | Method | Path | Notes |
 |---|---|---|
-| POST | /auth/forgot-password | `{email}`; always the same answer. Emails a 6-digit code (valid `PASSWORD_RESET_TTL_MINUTES`, default 15; at most one per minute) |
-| POST | /auth/verify-reset-code | `{email, code}` -> `{resetToken}`; 400 `INVALID_RESET_CODE`; 400 `RESET_CODE_EXPIRED` (expired, or 5 wrong tries) |
-| POST | /auth/reset-password | `{token: resetToken, password}`; 400 `WEAK_PASSWORD`; ends every session |
+| GET | /password-resets/search?q= | name, phone or email -> `{items:[{accountId,name,email,role,status}]}` (25 at most) |
+| POST | /password-resets/:accountId | sets a random 10-character password at once, ends every session, EMAILS it to the person who asked (never to the person reset). Returns `{account, sentTo}`. 409 `USE_CHANGE_PASSWORD` (own account), 409 `ACCOUNT_INACTIVE`, 502 `RESET_EMAIL_FAILED` (password did change; reset again) |
 Password rules (reset, change, and admin-set): at least 8 characters, letters and numbers, not a very common password, not the email name. `GET /audit/sign-ins` (`audit:read:user`): failed sign-ins, resets, wrong codes; never passwords or codes.

@@ -4,9 +4,6 @@ import {
   loginUserAccount,
   logoutUserSession,
   refreshUserSession,
-  requestPasswordReset,
-  resetPasswordWithToken,
-  verifyResetCode,
 } from '../services/auth.service.js';
 
 function clientInfo(request) {
@@ -53,44 +50,6 @@ export async function logoutUser(request, response, next) {
     return response
       .status(200)
       .json({ success: true, message: 'Logged out successfully.', data: null });
-  } catch (error) {
-    return next(error);
-  }
-}
-
-export async function forgotPassword(request, response, next) {
-  try {
-    await requestPasswordReset(request.body.email, clientInfo(request));
-    // Same answer whether or not the email belongs to an account.
-    return response.status(200).json({
-      success: true,
-      message: 'If that email belongs to an account, a code has been sent to it.',
-      data: null,
-    });
-  } catch (error) {
-    return next(error);
-  }
-}
-
-export async function verifyCode(request, response, next) {
-  try {
-    const data = await verifyResetCode(request.body.email, request.body.code, clientInfo(request));
-    return response
-      .status(200)
-      .json({ success: true, message: 'Code accepted. Choose a new password.', data });
-  } catch (error) {
-    return next(error);
-  }
-}
-
-export async function resetPassword(request, response, next) {
-  try {
-    await resetPasswordWithToken(request.body.token, request.body.password, clientInfo(request));
-    return response.status(200).json({
-      success: true,
-      message: 'Your password has been reset. You can now sign in.',
-      data: null,
-    });
   } catch (error) {
     return next(error);
   }

@@ -21,7 +21,7 @@ Do these in order. No payment provider is used. People pay the church's bank acc
    | `JWT_REFRESH_SECRET`                                                                              | 40+ different random characters                                               |
    | `FRONTEND_URL`                                                                                    | your Vercel address, e.g. `https://yourapp.vercel.app`                        |
    | `CORS_ORIGIN`                                                                                     | the same Vercel address (no trailing slash; several allowed, comma-separated) |
-   | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`                                                             | from Resend (needed for the password-reset code and correction emails)        |
+   | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`                                                             | from Resend (needed for the emailed new passwords (Pastor / Director reset) and correction emails)        |
    | `CLOUDINARY_*`                                                                                    | new rotated values                                                            |
    | `CHURCH_ACCOUNT_BANK`, `CHURCH_ACCOUNT_NAME`, `CHURCH_ACCOUNT_NUMBER` | the church's central account (number is exactly 10 digits). People are told to pay here |
    | `BANK_LETTER_ADDRESSEE`                                                                           | optional, who the bank letter is addressed to                                 |

@@ -22,7 +22,6 @@ const envSchema = z
     JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
     JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
     MAX_ACTIVE_SESSIONS: z.coerce.number().int().min(1).max(20).default(5),
-    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(15),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
     AUTH_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().min(1).default(15),
     REDIS_URL: z.string().default(''),

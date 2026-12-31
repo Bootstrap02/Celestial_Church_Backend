@@ -33,18 +33,17 @@ export const emailTemplates = {
         link(invitationUrl, 'Accept the invitation'),
     ),
   }),
-  passwordRecovery: ({ code, expiresInMinutes = 15 }) => ({
-    subject: 'Your password reset code',
+  // Sent to the Pastor or Director of Admin who reset someone's password, never to that person.
+  passwordResetForRequester: ({ name, email, password }) => ({
+    subject: `New password for ${name}`,
     html: layout(
-      'Your password reset code',
-      paragraph(
-        'We received a request to reset your password. Copy this code and paste it on the website:',
-      ) +
-        `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${escapeHtml(code)}</p>` +
-        paragraph(`The code works for ${expiresInMinutes} minutes. Do not share it with anyone.`) +
+      `New password for ${name}`,
+      paragraph(`You reset the password for ${name} (${email}). Their new password is:`) +
+        `<p style="font-size:24px;font-weight:bold;letter-spacing:3px;font-family:monospace">${escapeHtml(password)}</p>` +
         paragraph(
-          'If you did not ask for this, you can ignore this email. Your password has not changed.',
-        ),
+          'Pass it to them yourself. Their old password no longer works, and they are signed out everywhere. Ask them to sign in and change it under "Change password".',
+        ) +
+        paragraph('Delete this email once you have passed it on.'),
     ),
   }),
   correctionUpdate: ({ message }) => ({

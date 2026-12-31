@@ -130,7 +130,14 @@ export const ROLE_PERMISSIONS = Object.freeze({
   ],
 
   // Second of the three payout approvals. Reads finance and payouts; changes nothing else.
-  'director-admin': ['self:read', 'finance:read', 'payout:read', 'payout:approve-director'],
+  // Also one of only two roles (with the Pastor) that may reset anyone's password.
+  'director-admin': [
+    'self:read',
+    'finance:read',
+    'payout:read',
+    'payout:approve-director',
+    'password:reset',
+  ],
 
   // Pending confirmation: whether Super Admins should also see finance. Least privilege for now.
   'super-admin': [

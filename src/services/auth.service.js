@@ -1,11 +1,9 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { createLogger } from '../config/logger.js';
-import { sendEmail, emailTemplates } from '../integrations/resend/index.js';
 import { UserAccount } from '../models/user-account.model.js';
 import { ApiError } from '../utils/api-error.js';
 import {
-  generateOpaqueToken,
   hashPassword,
   hashToken,
   signAccessToken,
@@ -15,13 +13,6 @@ import {
 import { addSession, removeSession, rotateSession } from '../utils/refresh-sessions.js';
 import { recordAuthEvent } from './auth-event.service.js';
 import { passwordProblem } from './password-policy.js';
-import {
-  canSendAgain,
-  checkCode,
-  generateCode,
-  hashCode,
-  MAX_CODE_ATTEMPTS,
-} from './reset-code.js';
 import { permissionsForRoles, rolesOf } from './role-permissions.js';
 
 const logger = createLogger();
@@ -233,141 +224,8 @@ export async function getUserProfile(userId) {
   return serializeUser(user);
 }
 
-const resetSecret = () => env.JWT_REFRESH_SECRET || 'dev-only-reset-secret';
-
 function weakPassword(problem) {
   return new ApiError(400, problem, 'WEAK_PASSWORD');
-}
-
-/**
- * Sends a 6-digit code by email. Always resolves without saying whether the email exists, and a
- * new code is not sent more often than once a minute. The email goes out in the background so the
- * response time does not reveal whether an account was found.
- */
-export async function requestPasswordReset(email, { ip = '', userAgent = '' } = {}) {
-  const normalizedEmail = normalizeEmail(email);
-  if (!normalizedEmail) return;
-
-  const user = await UserAccount.findOne({ email: normalizedEmail });
-  recordAuthEvent({
-    type: 'reset-requested',
-    email: normalizedEmail,
-    accountId: user?._id ?? null,
-    ip,
-    userAgent,
-  });
-  if (!user || user.status !== 'active') return;
-  if (!canSendAgain(user.passwordResetSentAt)) return;
-
-  const code = generateCode();
-  user.passwordResetTokenHash = hashCode(code, String(user._id), resetSecret());
-  user.passwordResetExpiresAt = new Date(Date.now() + env.PASSWORD_RESET_TTL_MINUTES * 60_000);
-  user.passwordResetAttempts = 0;
-  user.passwordResetVerified = false;
-  user.passwordResetSentAt = new Date();
-  await user.save();
-
-  const template = emailTemplates.passwordRecovery({
-    code,
-    expiresInMinutes: env.PASSWORD_RESET_TTL_MINUTES,
-  });
-  sendEmail({ to: user.email, ...template }).catch((error) => {
-    logger.error({ err: error, accountId: String(user._id) }, 'Password reset email failed');
-  });
-}
-
-const BAD_CODE = () =>
-  new ApiError(
-    400,
-    'That code is not correct. Check the email and try again.',
-    'INVALID_RESET_CODE',
-  );
-const OLD_CODE = () =>
-  new ApiError(
-    400,
-    'That code has expired or was tried too many times. Ask for a new one.',
-    'RESET_CODE_EXPIRED',
-  );
-
-/**
- * Step 2: the person pastes the code. If it is right they get a one-time token that opens the
- * "choose a new password" step. Wrong tries are counted; after a few the code stops working.
- */
-export async function verifyResetCode(email, code, { ip = '', userAgent = '' } = {}) {
-  const normalizedEmail = normalizeEmail(email);
-  const user = normalizedEmail ? await UserAccount.findOne({ email: normalizedEmail }) : null;
-  if (!user || user.status !== 'active' || user.passwordResetVerified) throw BAD_CODE();
-
-  const verdict = checkCode({
-    storedHash: user.passwordResetTokenHash,
-    expiresAt: user.passwordResetExpiresAt,
-    attempts: user.passwordResetAttempts,
-    submitted: code,
-    accountId: String(user._id),
-    secret: resetSecret(),
-  });
-  if (verdict === 'none' || verdict === 'expired') throw OLD_CODE();
-  if (verdict === 'locked') {
-    recordAuthEvent({
-      type: 'reset-code-locked',
-      email: normalizedEmail,
-      accountId: user._id,
-      ip,
-      userAgent,
-    });
-    throw OLD_CODE();
-  }
-  if (verdict === 'wrong') {
-    user.passwordResetAttempts = (user.passwordResetAttempts ?? 0) + 1;
-    await user.save();
-    recordAuthEvent({
-      type: 'reset-code-wrong',
-      email: normalizedEmail,
-      accountId: user._id,
-      ip,
-      userAgent,
-    });
-    if (user.passwordResetAttempts >= MAX_CODE_ATTEMPTS) throw OLD_CODE();
-    throw BAD_CODE();
-  }
-
-  const resetToken = generateOpaqueToken();
-  user.passwordResetTokenHash = hashToken(resetToken);
-  user.passwordResetExpiresAt = new Date(Date.now() + 15 * 60_000);
-  user.passwordResetVerified = true;
-  user.passwordResetAttempts = 0;
-  await user.save();
-  return { resetToken };
-}
-
-/** Step 3: choose the new password with the token from step 2. Signs every device out. */
-export async function resetPasswordWithToken(token, newPassword, { ip = '', userAgent = '' } = {}) {
-  const tokenHash = hashToken(String(token ?? ''));
-  const user = await UserAccount.findOne({
-    passwordResetTokenHash: tokenHash,
-    passwordResetVerified: true,
-    passwordResetExpiresAt: { $gt: new Date() },
-  });
-  if (!user || user.status !== 'active') {
-    throw new ApiError(400, 'This reset has expired. Please start again.', 'INVALID_RESET_TOKEN');
-  }
-  const problem = passwordProblem(newPassword, { email: user.email });
-  if (problem) throw weakPassword(problem);
-
-  user.passwordHash = await hashPassword(newPassword);
-  user.passwordResetTokenHash = null;
-  user.passwordResetExpiresAt = null;
-  user.passwordResetVerified = false;
-  user.passwordResetAttempts = 0;
-  user.refreshSessions = [];
-  await user.save();
-  recordAuthEvent({
-    type: 'reset-completed',
-    email: user.email,
-    accountId: user._id,
-    ip,
-    userAgent,
-  });
 }
 
 /** Signed-in password change. Ends every other session and keeps this device signed in. */

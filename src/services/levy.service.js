@@ -23,6 +23,13 @@ const centralAccountText = () => {
   const account = centralAccount();
   return account.isSet ? `${account.bankName}, ${account.accountName}, ${account.accountNumber}` : '';
 };
+/** The caller's own bank account, only once the Accountant General has confirmed it. */
+async function callerAccountText(personId) {
+  const person = await Person.findById(personId).select('+bankAccount.accountNumber bankAccount').lean();
+  const bank = person?.bankAccount;
+  if (!bank?.confirmedAt || !bank.accountNumber) return '';
+  return `${bank.bankName || 'Bank'}, ${bank.accountName}, ${bank.accountNumber}`;
+}
 const naira = (kobo) => `₦${(kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const POSITION_LABEL = { superintendent: 'Superintendent', 'general-superintendent': 'General Superintendent', 'regional-head': 'Regional Head' };
 const iso = (date) => (date ? new Date(date).toISOString() : null);
@@ -89,7 +96,10 @@ export async function listLevies(actor) {
 export async function createLevy(input, actor) {
   ensureDatabaseReady();
   if (!actor.personId) throw new LevyError('Your account is not linked to a person record.', 'NO_PERSON', 403);
-  const fields = validateLevyInput(input, new Date(), { defaultPayTo: centralAccountText() });
+  const fields = validateLevyInput(input, new Date(), {
+    defaultPayTo: centralAccountText(),
+    callerPayTo: await callerAccountText(actor.personId),
+  });
   if (!fields.payTo) throw new LevyError('The church\'s central account has not been set up on the server yet. Ask the administrator to set it.', 'CENTRAL_ACCOUNT_MISSING', 409);
   const { units, appointments } = await loadStructure();
   const named = await OrganisationUnit.find({}).select('name').lean();
