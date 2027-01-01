@@ -18,6 +18,28 @@ export const logoutSchema = z
   })
   .strict();
 
+export const forgotPasswordSchema = z
+  .object({ email: z.string().trim().email('Enter a valid email address.') })
+  .strict();
+
+export const verifyCodeSchema = z
+  .object({
+    email: z.string().trim().email('Enter a valid email address.'),
+    code: z.string().trim().min(6).max(12),
+  })
+  .strict();
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(16).max(256),
+    password,
+  })
+  .strict();
+
+export const passwordHelpSchema = z
+  .object({ email: z.string().trim().email('Enter a valid email address.') })
+  .strict();
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1).max(128),

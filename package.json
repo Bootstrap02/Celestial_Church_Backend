@@ -9,6 +9,8 @@
     "build": "node --check server.js && node --check src/app.js",
     "test": "vitest run",
     "create-first-admin": "node scripts/create-first-admin.js",
+    "import-members:prepare": "node scripts/import-members.js prepare",
+    "import-members:commit": "node scripts/import-members.js commit",
     "smoke-test": "node scripts/smoke-test.js"
   },
   "dependencies": {

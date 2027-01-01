@@ -19,6 +19,9 @@ vi.mock('../src/integrations/resend/index.js', async (importOriginal) => ({
 const bcrypt = (await import('bcrypt')).default;
 const { hashToken } = await import('../src/utils/auth.js');
 const {
+  requestPasswordReset,
+  resetPasswordWithToken,
+  verifyResetCode,
   changeOwnPassword,
   loginUserAccount,
   logoutUserSession,
@@ -179,6 +182,89 @@ describe('logout', () => {
 
     await logoutUserSession('account-1', { allDevices: true });
     expect(account.refreshSessions).toEqual([]);
+  });
+});
+
+describe('password reset', () => {
+  it('stays silent for an unknown or inactive account', async () => {
+    findOneMock.mockResolvedValue(null);
+    await expect(requestPasswordReset('nobody@example.com')).resolves.toBeUndefined();
+
+    const inactive = await makeAccount({ role: 'highest-authority', status: 'inactive' });
+    serve(inactive);
+    await requestPasswordReset('priest@example.com');
+    expect(inactive.save).not.toHaveBeenCalled();
+    expect(sendEmailMock).not.toHaveBeenCalled();
+  });
+
+  it('sends NO code to anyone but the Pastor and the Director of Admin', async () => {
+    const shepherd = await makeAccount();
+    serve(shepherd);
+    await requestPasswordReset('priest@example.com');
+    expect(shepherd.save).not.toHaveBeenCalled();
+    expect(sendEmailMock).not.toHaveBeenCalled();
+  });
+
+  it('emails a 6-digit code and stores only its hash', async () => {
+    const account = await makeAccount({ role: 'highest-authority' });
+    serve(account);
+
+    await requestPasswordReset('Priest@Example.com');
+
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    const { to, html } = sendEmailMock.mock.calls[0][0];
+    expect(to).toBe('priest@example.com');
+    const code = />(\d{6})</.exec(html)[1];
+    expect(account.passwordResetTokenHash).toBeTruthy();
+    expect(account.passwordResetTokenHash).not.toContain(code);
+    expect(account.passwordResetExpiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('turns a correct code into a one-time reset token, and counts wrong tries', async () => {
+    const account = await makeAccount({ role: 'highest-authority' });
+    serve(account);
+    await requestPasswordReset('priest@example.com');
+    const code = />(\d{6})</.exec(sendEmailMock.mock.calls[0][0].html)[1];
+    const wrong = code === '000000' ? '111111' : '000000';
+
+    await expect(verifyResetCode('priest@example.com', wrong)).rejects.toMatchObject({
+      code: 'INVALID_RESET_CODE',
+    });
+    expect(account.passwordResetAttempts).toBe(1);
+
+    const { resetToken } = await verifyResetCode('priest@example.com', code);
+    expect(account.passwordResetVerified).toBe(true);
+    expect(account.passwordResetTokenHash).toBe(hashToken(resetToken));
+  });
+
+  it('sets the new password, clears the token and signs every device out', async () => {
+    const account = await makeAccount({
+      role: 'highest-authority',
+      refreshSessions: [{ tokenHash: 'x', expiresAt: new Date('2099-01-01') }],
+      passwordResetTokenHash: hashToken('reset-token-value-1234'),
+      passwordResetVerified: true,
+      passwordResetExpiresAt: new Date(Date.now() + 60_000),
+    });
+    findOneMock.mockResolvedValue(account);
+
+    await resetPasswordWithToken('reset-token-value-1234', 'BrandNewPass456');
+
+    expect(findOneMock.mock.calls[0][0].passwordResetTokenHash).toBe(
+      hashToken('reset-token-value-1234'),
+    );
+    expect(await bcrypt.compare('BrandNewPass456', account.passwordHash)).toBe(true);
+    expect(account.passwordResetTokenHash).toBeNull();
+    expect(account.refreshSessions).toEqual([]);
+  });
+
+  it('rejects an unknown or expired token', async () => {
+    findOneMock.mockResolvedValue(null);
+    await expect(
+      resetPasswordWithToken('whatever-token-1234567', 'BrandNewPass456'),
+    ).rejects.toMatchObject({
+      code: 'INVALID_RESET_TOKEN',
+      status: 400,
+    });
   });
 });
 

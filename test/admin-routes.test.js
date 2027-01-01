@@ -10,8 +10,25 @@ const userFindByIdMock = vi.fn();
 vi.mock('../src/models/user-account.model.js', () => ({
   UserAccount: { findById: userFindByIdMock },
 }));
+class FakeSchema {
+  constructor(path, options) {
+    this.path = path;
+    this.options = options;
+  }
+}
+FakeSchema.Types = { ObjectId: String };
+const fakeModel = (definition) => ({
+  name: definition && definition.modelName,
+  definition,
+});
 vi.mock('../src/config/database.js', () => ({
-  mongoose: { connection: { readyState: 1 } },
+  mongoose: {
+    connection: { readyState: 1 },
+    Schema: FakeSchema,
+    Types: { ObjectId: String },
+    models: {},
+    model: fakeModel,
+  },
   checkDatabase: vi.fn(),
 }));
 

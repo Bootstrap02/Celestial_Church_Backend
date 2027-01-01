@@ -1,4 +1,5 @@
 import {
+  listOpenPasswordRequests,
   resetPasswordForAccount,
   searchAccountsForReset,
 } from '../services/admin-password-reset.service.js';
@@ -7,6 +8,15 @@ export async function searchResetController(request, response, next) {
   try {
     const items = await searchAccountsForReset(String(request.query.q ?? '').slice(0, 100));
     return response.status(200).json({ success: true, message: 'Accounts found.', data: { items } });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function openRequestsController(request, response, next) {
+  try {
+    const items = await listOpenPasswordRequests();
+    return response.status(200).json({ success: true, message: 'Open requests.', data: { items } });
   } catch (error) {
     return next(error);
   }

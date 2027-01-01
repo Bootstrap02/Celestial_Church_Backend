@@ -2,7 +2,8 @@
 
 ## Signing in and forgotten passwords
 - Sign in with your email and password. Nobody is forced to change a password.
-- Lost your password? Tell the Pastor or the Director of Admin. They search for you, press **Reset password**, and pass you the new 10-character password. Sign in with it, then change it under **Change password**. There is no self-service forgot-password. A password must be at least 8 characters, not a common one, and not contain your email name.
+- Lost your password? On the sign-in page press **Request a new password** and type your email. The Pastor and the Director of Admin are told. One of them presses **Reset password** for you and passes you the new 10-character password. Sign in with it, then change it under **Change password**.
+- The Pastor and the Director of Admin themselves use **reset it with an emailed code** on the sign-in page. A password must be at least 8 characters, not a common one, and not contain your email name.
 
 ## Parish shepherds
 - **Where to pay:** your dashboard shows your own payment account number. Paying into it records the payment automatically within seconds.

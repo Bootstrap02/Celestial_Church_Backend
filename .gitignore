@@ -14,3 +14,7 @@ Thumbs.db
 *.tsbuildinfo
 *.local
 npm-debug.log*
+
+# Passwords, bank details and member lists: never commit.
+private/
+celestial-church-backup-*/

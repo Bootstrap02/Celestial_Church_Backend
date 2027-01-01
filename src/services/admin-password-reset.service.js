@@ -6,6 +6,7 @@ import { ApiError } from '../utils/api-error.js';
 import { hashPassword } from '../utils/auth.js';
 import { generateTemporaryPassword } from './admin-password-reset.js';
 import { recordAuthEvent } from './auth-event.service.js';
+import { closePasswordRequests, listOpenPasswordRequests } from './password-request.service.js';
 import { personSearchFilter } from './person.service.js';
 import { rolesOf } from './role-permissions.js';
 
@@ -35,6 +36,9 @@ export async function searchAccountsForReset(q) {
     .limit(25);
   return accounts.map(shape);
 }
+
+/** Everyone who has asked for a new password and is still waiting. */
+export { listOpenPasswordRequests };
 
 /**
  * Sets a new random password at once, signs the person out of every device, and emails the new
@@ -74,6 +78,7 @@ export async function resetPasswordForAccount(actor, accountId, { ip = '', userA
     userAgent,
   });
 
+  await closePasswordRequests(account._id, actor.id);
   const who = shape(account);
   const template = emailTemplates.passwordResetForRequester({
     name: who.name,

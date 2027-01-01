@@ -149,9 +149,10 @@ Automatic bank payments and sending the letter to the bank by email (by design: 
 Money rules: integer kobo, basis points, `src/services/earnings-calculator.js`.
 
 ## Password reset (Pastor and Director of Admin only) and sign-in log
-Nobody is forced to change a password. There is no public forgot-password. Both routes need `password:reset` (Pastor `*`, Director of Admin).
+Nobody is forced to change a password. Public: `POST /auth/forgot-password`, `/auth/verify-reset-code`, `/auth/reset-password` (emailed 6-digit code) work ONLY for accounts holding `password:reset` (Pastor, Director of Admin); for anyone else they answer the same but send nothing. Everyone else uses `POST /auth/password-help {email}` (always the same answer; opens one request and notifies the Pastor and the Director). The routes below need `password:reset`.
 | Method | Path | Notes |
 |---|---|---|
+| GET | /password-resets/requests | open "Request a new password" asks: `{items:[{requestId,accountId,name,email,role,askedAt}]}` |
 | GET | /password-resets/search?q= | name, phone or email -> `{items:[{accountId,name,email,role,status}]}` (25 at most) |
 | POST | /password-resets/:accountId | sets a random 10-character password at once, ends every session, EMAILS it to the person who asked (never to the person reset). Returns `{account, sentTo}`. 409 `USE_CHANGE_PASSWORD` (own account), 409 `ACCOUNT_INACTIVE`, 502 `RESET_EMAIL_FAILED` (password did change; reset again) |
 Password rules (reset, change, and admin-set): at least 8 characters, letters and numbers, not a very common password, not the email name. `GET /audit/sign-ins` (`audit:read:user`): failed sign-ins, resets, wrong codes; never passwords or codes.
