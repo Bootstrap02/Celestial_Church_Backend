@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { passwordProblem } from '../src/services/password-policy.js';
-import { bankFor, cleanMember, fixEmail, parishName, planImport, regionCodeFor, regionFor, tidyAccountNumber, tidyName, tidyPhone } from '../src/services/member-import.js';
+import { bankFor, cleanMember, fillMissingFields, fixEmail, parishHeadFields, parishName, planImport, regionCodeFor, regionFor, tidyAccountNumber, tidyName, tidyPhone } from '../src/services/member-import.js';
 import { buildXlsx } from '../src/services/xlsx-writer.js';
 import { readXlsx, sheetObjects } from '../src/services/xlsx-reader.js';
 
@@ -85,6 +85,35 @@ describe('planning the import', () => {
     expect(regionCodeFor('oyo central', new Set(['OYC']))).toBe('OYC2');
     expect(parishName('CCC LIVING WATERS CATHEDRAL, 5-7 ORANGE LANE')).toBe('CCC LIVING WATERS CATHEDRAL');
     expect(cleanMember(form({ 'Current Position / Office in the Church': 'Assistant' })).headsParish).toBe(false);
+  });
+});
+
+describe('parish head details', () => {
+  it('copies the filler name, phone, email and title onto the parish', () => {
+    const fields = parishHeadFields(
+      cleanMember(form({ 'Current Position / Office in the Church': 'Superintendent' })),
+      'ada@example.com',
+    );
+    expect(fields).toEqual({
+      headTitle: 'Superintendent',
+      headName: 'Ada Okafor',
+      headPhone: '08012345678',
+      headEmail: 'ada@example.com',
+    });
+  });
+
+  it('only fills fields that are still empty', () => {
+    const unit = { headName: 'Old Name', headPhone: '', headEmail: '', headTitle: '' };
+    fillMissingFields(unit, parishHeadFields(cleanMember(form()), 'ada@example.com'));
+    expect(unit.headName).toBe('Old Name');
+    expect(unit.headPhone).toBe('08012345678');
+    expect(unit.headEmail).toBe('ada@example.com');
+    expect(unit.headTitle).toBe('Parish Shepherd');
+  });
+
+  it('leaves the title empty when the form has no position', () => {
+    const fields = parishHeadFields(cleanMember(form({ 'Current Position / Office in the Church': '' })), 'ada@example.com');
+    expect(fields).not.toHaveProperty('headTitle');
   });
 });
 

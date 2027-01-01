@@ -152,6 +152,28 @@ export function parishName(value) {
   return (head.length >= 6 ? head : full).slice(0, 120);
 }
 
+/** Details to copy from the person who filled the form onto their parish. */
+export function parishHeadFields(member, email) {
+  const fields = {};
+  if (member.position) fields.headTitle = member.position;
+  if (member.firstName || member.lastName) {
+    fields.headName = [member.firstName, member.middleName, member.lastName].filter(Boolean).join(' ');
+  }
+  if (member.phone) fields.headPhone = member.phone;
+  if (email) fields.headEmail = email;
+  return fields;
+}
+
+/** Fill a unit's empty fields only, so a manual edit is never overwritten. */
+export function fillMissingFields(unit, fields) {
+  for (const [key, value] of Object.entries(fields)) {
+    if (!value) continue;
+    if (String(unit[key] ?? '').trim()) continue;
+    unit[key] = value;
+  }
+  return unit;
+}
+
 const POSITION_TO_APPOINTMENT = {
   'parish shepherd': 'priest',
   assistant: 'assistant',

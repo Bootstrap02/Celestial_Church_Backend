@@ -22,6 +22,12 @@ const organisationUnitSchema = new mongoose.Schema(
     },
     // Parishes only: the first month a payment is expected. Months from here with no payment are owed.
     billingStartPeriod: { type: String, match: /^\d{4}-(0[1-9]|1[0-2])$/, default: null },
+    // Who the parish's head is, copied from the person who filled the form. Empty fields are never
+    // overwritten, so manual edits survive another import.
+    headName: { type: String, trim: true, maxlength: 150, default: '' },
+    headPhone: { type: String, trim: true, maxlength: 40, default: '' },
+    headEmail: { type: String, trim: true, lowercase: true, maxlength: 150, default: '' },
+    headTitle: { type: String, trim: true, maxlength: 120, default: '' },
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
   },
   { timestamps: true, toJSON: { versionKey: false } },

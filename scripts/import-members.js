@@ -27,7 +27,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import 'dotenv/config';
 import { buildXlsx } from '../src/services/xlsx-writer.js';
-import { cleanMember, planImport } from '../src/services/member-import.js';
+import { cleanMember, parishHeadFields, fillMissingFields, planImport } from '../src/services/member-import.js';
 import { passwordProblem } from '../src/services/password-policy.js';
 import { readXlsx, sheetObjects } from '../src/services/xlsx-reader.js';
 
@@ -210,6 +210,9 @@ async function commit() {
         const parish = await ensureUnit(parishCode, { type: 'parish', name: member.parishName || member.parish || parishCode, parentId: archdiocese._id });
         if (!before) done.parishes += 1;
         if (member.headsParish) {
+          // Copy the head's details only into fields that are still empty.
+          fillMissingFields(parish, parishHeadFields(member, email));
+          await parish.save();
           const already = await Appointment.exists({ person: person._id, position: 'priest', endDate: null });
           const held = await Appointment.exists({ unit: parish._id, position: 'priest', endDate: null });
           if (!already && !held) {
