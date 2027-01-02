@@ -84,7 +84,7 @@ export function fixEmail(value) {
   email = email.replace(/@(gmil|gmai|gmal|gamil|gmial)\.com$/, '@gmail.com');
   email = email.replace(/@(gmail|yahoo|outlook|hotmail)$/, '@$1.com');
   email = email.replace(/\.con$/, '.com');
-  return { email, fixed: email !== before };
+  return { email, original: before, fixed: email !== before };
 }
 
 /**
@@ -212,7 +212,7 @@ export function cleanMember(form) {
   const notes = [];
   const firstName = tidyName(form['First Name']);
   const lastName = tidyName(form['Last Name']);
-  const { email, fixed: emailFixed } = fixEmail(form['Email Address']);
+  const { email, original: emailOriginal, fixed: emailFixed } = fixEmail(form['Email Address']);
   if (emailFixed) notes.push(`Email ending corrected to ${email}. Check it.`);
   const position = clean(form['Current Position / Office in the Church']);
   const phone = tidyPhone(form['Phone Number']);
@@ -243,6 +243,7 @@ export function cleanMember(form) {
     middleName: tidyName(form['Middle Name']),
     lastName,
     email,
+    emailOriginal,
     phone,
     gender: { male: 'male', female: 'female' }[clean(form.Gender).toLowerCase()] ?? 'prefer-not-to-say',
     dateOfBirth: toDate(form['Date of Birth']),

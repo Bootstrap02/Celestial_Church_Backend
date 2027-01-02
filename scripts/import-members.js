@@ -112,18 +112,24 @@ function prepare() {
 
 async function commit() {
   const logins = sheetObjects(readXlsx(readFileSync(LOGINS)).sheet(SHEET));
-  const forms = new Map(formRows().map((row) => [String(row['Submission ID']).trim(), row]));
+  const allForms = formRows();
+  const forms = new Map(allForms.map((row) => [String(row['Submission ID']).trim(), row]));
+  const plannedBySubmission = new Map(planImport(allForms).map((member) => [member.submissionId, member]));
   const todo = [];
   for (const row of logins) {
     if (String(row.Action ?? '').trim().toLowerCase() !== 'create') continue;
     const email = String(row['Email (they sign in with this)'] ?? '').trim().toLowerCase();
     const password = String(row['Temporary password'] ?? '').trim();
-    const form = forms.get(String(row['Submission ID'] ?? '').trim());
+    const id = String(row['Submission ID'] ?? '').trim();
+    const form = forms.get(id);
     if (!form) { console.log(`Row ${row.__row}: not in the form file, skipped.`); continue; }
     if (!EMAIL.test(email)) { console.log(`Row ${row.__row}: "${email}" is not a valid email, skipped.`); continue; }
     const problem = passwordProblem(password, { email });
     if (problem) { console.log(`Row ${row.__row} (${email}): ${problem} Skipped.`); continue; }
-    todo.push({ member: cleanMember(form), email, password, shepherdNumber: String(row['Shepherd number'] ?? '').trim().toUpperCase() });
+    const shepherdNumber = String(row['Shepherd number'] ?? '').trim().toUpperCase();
+    const planned = plannedBySubmission.get(id);
+    const member = planned ? { ...planned, email, shepherdNumber } : cleanMember(form);
+    todo.push({ member, email, password, shepherdNumber });
   }
   console.log(`${todo.length} accounts to create.`);
   if (DRY_RUN) {
@@ -205,7 +211,7 @@ async function commit() {
 
         // The parish, under its region's (vacant) archdiocese.
         const archdiocese = await ensureChain(member.region);
-        const parishCode = shepherdNumber.slice(0, 30);
+        const parishCode = (member.code || shepherdNumber).slice(0, 30);
         const before = unitCache.has(parishCode) || (await OrganisationUnit.exists({ code: parishCode }));
         const parish = await ensureUnit(parishCode, { type: 'parish', name: member.parishName || member.parish || parishCode, parentId: archdiocese._id });
         if (!before) done.parishes += 1;
